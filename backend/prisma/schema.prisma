@@ -1,0 +1,12 @@
+// Prisma schema. Intentionally contains NO models yet.
+// Models (users, trades, trade_images) will be added from docs/database-erd.md
+// once the open questions in the project report are resolved.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
