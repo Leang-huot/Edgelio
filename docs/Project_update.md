@@ -31,7 +31,7 @@ Running record of what has been done, decisions made, and what is next. Newest p
 **Not done**
 - Frontend dependencies installed (`@types/node` added, `vite.config.ts` ESM path fixed); `tsc --noEmit` and `vite build` pass.
 - Git repository initialized (`main`) with initial commit.
-- `.github/workflows/` is empty (no CI yet).
+- GitHub Actions CI added in `.github/workflows/ci.yml` (backend typecheck/build/tests with Postgres service + frontend typecheck/build).
 
 ---
 
@@ -128,5 +128,6 @@ Running record of what has been done, decisions made, and what is next. Newest p
 
 ## Next steps
 
-1. Add CI in `.github/workflows` (typecheck, build, and backend tests).
+1. Push to GitHub (`git push origin main`) and verify the CI workflow passes.
 2. Optional polish: user profile / timezone settings and trading account switcher.
+3. Production deployment & Supabase Storage credentials (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`).
