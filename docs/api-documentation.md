@@ -1,17 +1,25 @@
-# TradeJournal — API Documentation
+# Edgelio — API Documentation
 
 **API style:** REST  
 **Base path:** `/api/v1`  
 **Content type:** `application/json` unless an endpoint specifies otherwise  
-**Status:** Proposed MVP contract
+**Status:** Active MVP contract (Phases 3–4 implemented)
 
 ## 1. Conventions
 
 ### Authentication
 
-Protected endpoints require an authenticated user session. The implementation may use secure HTTP-only cookies or bearer tokens. Choose one approach and document its exact configuration before implementation.
+Edgelio uses **server-side cookie sessions** backed by PostgreSQL (`sessions` table):
 
-The backend must determine the current user from the verified authentication context. Do not accept a client-supplied `userId` as authorization.
+- **Cookie name:** `edgelio_sid`
+- **Cookie attributes:** `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production (`NODE_ENV=production`), `Max-Age` from `SESSION_TTL_DAYS` (default 14 days).
+- **Token storage:** 32 random bytes (`base64url`) sent in the cookie; only its SHA-256 hex hash is stored in `sessions.token_hash`.
+- **Password hashing:** Node built-in `scrypt` (`N=32768, r=8, p=1`, 16-byte random salt, 64-byte derived key) with timing-safe comparison and dummy-hash verification for unknown emails.
+- **Email normalization:** Emails are trimmed and lowercased on register/login, matching the database `CHECK` constraint.
+- **CSRF protection:** `SameSite=Lax` plus an `Origin` header check rejecting state-changing requests whose `Origin` does not match `CORS_ORIGIN`.
+- **Rate limiting:** `/auth/register` and `/auth/login` are rate-limited (default 20 requests per 15 minutes per IP, returning `429 RATE_LIMITED`).
+
+The backend determines the current user exclusively from the verified session (`req.user`). Client-supplied `userId` fields are rejected.
 
 ### Common response format
 
@@ -64,13 +72,16 @@ Request:
 ```json
 {
   "email": "trader@example.com",
-  "password": "Use-a-strong-password"
+  "password": "Use-a-strong-password",
+  "displayName": "Trader One"
 }
 ```
 
+`displayName` is optional. Password must be 10–128 characters.
+
 Success: `201 Created`
 
-The server validates the email and password, creates the account, and establishes authentication according to the chosen session strategy.
+The server normalizes the email to lowercase, hashes the password, creates the user and a default `Main Account` (`USD`) trading account atomically, creates a session, sets the `edgelio_sid` cookie, and returns the public user object (`id`, `email`, `displayName`, `timezone`). Duplicate emails return `409 Conflict` (`EMAIL_TAKEN`).
 
 ### Login
 
@@ -109,7 +120,9 @@ Example response:
 {
   "data": {
     "id": "8f8f8f8f-1111-4444-8888-123456789abc",
-    "email": "trader@example.com"
+    "email": "trader@example.com",
+    "displayName": "Trader One",
+    "timezone": "UTC"
   }
 }
 ```
@@ -123,13 +136,14 @@ All trade endpoints require authentication and enforce ownership.
 `GET /trades`
 
 Optional query parameters:
-- `from`: inclusive start date/time.
-- `to`: exclusive end date/time.
+- `from`: inclusive start date/time (ISO-8601 with offset).
+- `to`: exclusive end date/time (ISO-8601 with offset).
 - `outcome`: `OPEN`, `WIN`, `LOSS`, or `BREAKEVEN`.
-- `instrument`: instrument symbol.
-- `page`: page number, starting at 1.
-- `limit`: page size, subject to a server maximum.
-- `sort`: supported sort field and direction.
+- `instrument`: instrument symbol (case-insensitive exact match).
+- `accountId`: filter by trading account UUID.
+- `page`: page number, starting at 1 (default `1`).
+- `limit`: page size, 1–100 (default `20`).
+- `sort`: one of `entryTime:desc` (default), `entryTime:asc`, `pnl:desc`, `pnl:asc`, `createdAt:desc`, `createdAt:asc`, `instrument:asc`, `instrument:desc`.
 
 Example:
 
@@ -142,13 +156,25 @@ Example response:
   "data": [
     {
       "id": "a1a1a1a1-1111-4444-8888-123456789abc",
+      "accountId": "b2b2b2b2-1111-4444-8888-123456789abc",
+      "currency": "USD",
       "instrument": "XAUUSD",
       "direction": "BUY",
-      "entryPrice": "2650.50",
-      "exitPrice": "2660.50",
+      "entryPrice": "2650.5",
+      "exitPrice": "2660.5",
+      "stopLoss": "2645.5",
+      "takeProfit": "2665.5",
+      "positionSize": "0.1",
       "outcome": "WIN",
-      "pnl": "100.00",
-      "entryTime": "2026-12-10T09:30:00Z"
+      "pnl": "100",
+      "riskReward": "2",
+      "entryTime": "2026-12-10T09:30:00.000Z",
+      "exitTime": "2026-12-10T10:15:00.000Z",
+      "tradingSession": "LONDON",
+      "strategy": "Liquidity Sweep",
+      "notes": "Example journal note",
+      "createdAt": "2026-12-10T10:16:00.000Z",
+      "updatedAt": "2026-12-10T10:16:00.000Z"
     }
   ],
   "meta": {
@@ -169,6 +195,7 @@ Request:
 
 ```json
 {
+  "accountId": "b2b2b2b2-1111-4444-8888-123456789abc",
   "instrument": "XAUUSD",
   "direction": "BUY",
   "entryPrice": "2650.50",
@@ -178,6 +205,7 @@ Request:
   "positionSize": "0.10",
   "outcome": "WIN",
   "pnl": "100.00",
+  "riskReward": "2.00",
   "entryTime": "2026-12-10T09:30:00Z",
   "exitTime": "2026-12-10T10:15:00Z",
   "tradingSession": "LONDON",
@@ -185,6 +213,8 @@ Request:
   "notes": "Example journal note"
 }
 ```
+
+`accountId` is optional (defaults to the user's oldest trading account; if supplied, must belong to the current user). `entryPrice`, `exitPrice`, `stopLoss`, `takeProfit`, and `positionSize` are optional (must be positive when supplied). `outcome` defaults to `OPEN`. Closed trades (`WIN`, `LOSS`, `BREAKEVEN`) require `exitTime` and `pnl` (returns `422 BUSINESS_RULE_VIOLATION` otherwise).
 
 Success: `201 Created`
 
@@ -338,8 +368,7 @@ At minimum:
 - Instrument is required and length-limited.
 - Direction must be `BUY` or `SELL`.
 - Outcome must be `OPEN`, `WIN`, `LOSS`, or `BREAKEVEN`.
-- Entry price must be positive.
-- Optional prices and position size must be positive when supplied.
+- Optional prices (`entryPrice`, `exitPrice`, `stopLoss`, `takeProfit`) and `positionSize` must be positive when supplied.
 - Exit time cannot be earlier than entry time.
 - Closed-trade fields must follow the application's agreed rules.
 - P&L currency and calculation source must be consistent.

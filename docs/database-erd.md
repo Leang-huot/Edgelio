@@ -17,13 +17,38 @@ The database should:
 
 ```mermaid
 erDiagram
+    USERS ||--o{ TRADING_ACCOUNTS : owns
+    USERS ||--o{ SESSIONS : holds
     USERS ||--o{ TRADES : owns
+    TRADING_ACCOUNTS ||--o{ TRADES : contains
     TRADES ||--o{ TRADE_IMAGES : has
 
     USERS {
         uuid id PK
         varchar email UK
         varchar password_hash
+        varchar display_name
+        varchar timezone
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    SESSIONS {
+        uuid id PK
+        uuid user_id FK
+        char token_hash UK
+        timestamptz expires_at
+        timestamptz created_at
+        timestamptz last_used_at
+        varchar user_agent
+    }
+
+    TRADING_ACCOUNTS {
+        uuid id PK
+        uuid user_id FK
+        varchar name
+        varchar broker
+        char currency
         timestamptz created_at
         timestamptz updated_at
     }
@@ -31,6 +56,7 @@ erDiagram
     TRADES {
         uuid id PK
         uuid user_id FK
+        uuid account_id FK
         varchar instrument
         varchar direction
         numeric entry_price
@@ -75,8 +101,39 @@ Stores account and authentication information.
 | created_at | TIMESTAMPTZ | Required |
 | updated_at | TIMESTAMPTZ | Required |
 
+| display_name | VARCHAR(100) | Optional profile name *(added in Phase 2)* |
+| timezone | VARCHAR(64) | Required, default `UTC`; IANA name used for daily/weekly/monthly boundaries *(added in Phase 2)* |
+
 If an external identity provider manages authentication, adapt this table to store the provider's stable user identifier rather than storing a local password hash.
 
+### 3.1b `sessions` *(added in Phase 3)*
+
+Stores server-side session records for HTTP-only cookie authentication (`edgelio_sid`). Only the SHA-256 hex digest of the random session token is stored.
+
+| Column | Type | Constraints / Notes |
+|---|---|---|
+| id | UUID | Primary key |
+| user_id | UUID | Foreign key to `users.id`, `ON DELETE CASCADE` |
+| token_hash | CHAR(64) | Required, unique; SHA-256 hex digest (`CHECK (token_hash ~ '^[0-9a-f]{64}$')`) |
+| expires_at | TIMESTAMPTZ | Required; default TTL 14 days (`SESSION_TTL_DAYS`) |
+| created_at | TIMESTAMPTZ | Required |
+| last_used_at | TIMESTAMPTZ | Required; throttled updates every 5 minutes |
+| user_agent | VARCHAR(255) | Optional truncated client `User-Agent` |
+
+### 3.1a `trading_accounts` *(added in Phase 2)*
+
+A user's trading account (e.g. a broker account or prop-firm account). It carries the currency for the P&L of its trades.
+
+| Column | Type | Constraints / Notes |
+|---|---|---|
+| id | UUID | Primary key |
+| user_id | UUID | Foreign key to users.id, ON DELETE CASCADE |
+| name | VARCHAR(100) | Required; unique per user |
+| broker | VARCHAR(100) | Optional |
+| currency | CHAR(3) | Required, ISO 4217 uppercase code, default `USD` |
+| created_at / updated_at | TIMESTAMPTZ | Required |
+
+Additional unique key `(id, user_id)` exists only so `trades` can reference it with a composite foreign key (see 3.2).
 ### 3.2 `trades`
 
 Stores individual trade records.
@@ -84,11 +141,12 @@ Stores individual trade records.
 | Column | Type | Constraints / Notes |
 |---|---|---|
 | id | UUID | Primary key |
-| user_id | UUID | Foreign key to users.id |
+| user_id | UUID | Foreign key to users.id, ON DELETE CASCADE |
+| account_id | UUID | Required. Composite FK `(account_id, user_id)` to `trading_accounts(id, user_id)` guarantees a trade's account belongs to the same user. NO ACTION on delete: an account that still has trades cannot be deleted. |
 | instrument | VARCHAR(32) | Required, e.g. XAUUSD |
 | direction | VARCHAR(4) | BUY or SELL |
-| entry_price | NUMERIC(20,8) | Required |
-| exit_price | NUMERIC(20,8) | Optional until closed |
+| entry_price | NUMERIC(20,8) | Optional; positive when supplied |
+| exit_price | NUMERIC(20,8) | Optional; positive when supplied |
 | stop_loss | NUMERIC(20,8) | Optional |
 | take_profit | NUMERIC(20,8) | Optional |
 | position_size | NUMERIC(20,8) | Optional |
@@ -102,6 +160,10 @@ Stores individual trade records.
 | notes | TEXT | Optional |
 | created_at | TIMESTAMPTZ | Required |
 | updated_at | TIMESTAMPTZ | Required |
+
+**Closed-trade rule:** when `outcome` is `WIN`, `LOSS` or `BREAKEVEN`, `exit_time` and `pnl` are required (CHECK constraint). `entry_price`, `exit_price`, `stop_loss`, `take_profit`, and `position_size` are optional (must be positive when supplied). `OPEN` trades may leave `exit_time` and `pnl` null. `pnl` is expressed in the account's currency.
+
+**Strategy:** remains free text (`VARCHAR(100)`) by decision; no `strategies` table in the MVP.
 
 **Design note:** Include `OPEN` as an outcome so a trade can be recorded before it is closed. Only closed trades should contribute to win/loss/breakeven performance metrics.
 
@@ -121,6 +183,9 @@ Stores metadata for images attached to a trade. The actual file is stored in obj
 
 ## 4. Relationships and Cardinality
 
+- One user can own many trading accounts: `USERS 1 — N TRADING_ACCOUNTS`.
+- One user can hold many active sessions: `USERS 1 — N SESSIONS` (`ON DELETE CASCADE`).
+- One trading account can contain many trades: `TRADING_ACCOUNTS 1 — N TRADES`.
 - One user can own many trades: `USERS 1 — N TRADES`.
 - Each trade belongs to one user.
 - One trade can have many image attachments: `TRADES 1 — N TRADE_IMAGES`.
@@ -139,6 +204,9 @@ Recommended constraints:
 - `trade_images.file_size` must be positive and within the configured upload limit.
 
 Recommended indexes:
+- `sessions(token_hash)` unique index, `sessions(user_id)`, and `sessions(expires_at)` for session lookup and cleanup.
+- `trading_accounts(user_id)` and unique `(user_id, name)`.
+- `trades(account_id, entry_time DESC)` for per-account history.
 - `trades(user_id, entry_time DESC)` for a user's chronological history.
 - `trades(user_id, outcome)` for outcome filters.
 - `trades(user_id, instrument, entry_time DESC)` for instrument-specific history.
@@ -163,7 +231,6 @@ For zero wins and zero losses, return a null win rate rather than dividing by ze
 ## 7. Future Schema Extensions
 
 Potential future tables:
-- `trading_accounts` — multiple accounts per user.
 - `strategies` — reusable strategy definitions.
 - `trade_tags` and a join table — flexible trade labels.
 - `psychology_entries` — emotions and discipline notes.

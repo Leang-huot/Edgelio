@@ -1,23 +1,50 @@
-import { useEffect, useState } from 'react';
-import { getHealth } from '@/services/health.service';
+import { useState } from 'react';
+import { AuthProvider, useAuth } from '@/features/auth/AuthContext';
+import { AuthPage } from '@/features/auth/AuthPage';
+import { CalendarPage } from '@/features/calendar/CalendarPage';
+import { DashboardPage } from '@/features/dashboard/DashboardPage';
+import { TradesPage } from '@/features/trades/TradesPage';
+import { AppShell, type NavSection } from '@/layouts/AppShell';
 
-type ApiState = 'checking' | 'online' | 'offline';
+function AuthenticatedApp() {
+  const { user, loading } = useAuth();
+  const [section, setSection] = useState<NavSection>('dashboard');
 
-export default function App() {
-  const [api, setApi] = useState<ApiState>('checking');
+  if (loading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-dark-background text-dark-on-surface-variant">
+        <div className="flex items-center gap-2.5 text-sm">
+          <span className="material-symbols-outlined animate-spin text-[20px] text-dark-primary">
+            progress_activity
+          </span>
+          Checking session…
+        </div>
+      </main>
+    );
+  }
 
-  useEffect(() => {
-    getHealth()
-      .then(() => setApi('online'))
-      .catch(() => setApi('offline'));
-  }, []);
+  if (!user) {
+    return <AuthPage />;
+  }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-2 bg-slate-950 text-slate-100">
-      <h1 className="text-3xl font-semibold">Edgelio</h1>
-      <p className="text-sm text-slate-400">
-        API: <span className={api === 'online' ? 'text-emerald-400' : 'text-amber-400'}>{api}</span>
-      </p>
-    </main>
+    <AppShell activeSection={section} onSelectSection={setSection}>
+      {section === 'dashboard' && (
+        <DashboardPage
+          onOpenTrades={() => setSection('trades')}
+          onOpenCalendar={() => setSection('calendar')}
+        />
+      )}
+      {section === 'trades' && <TradesPage />}
+      {section === 'calendar' && <CalendarPage />}
+    </AppShell>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AuthenticatedApp />
+    </AuthProvider>
   );
 }

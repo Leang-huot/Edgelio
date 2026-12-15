@@ -1,1 +1,62 @@
 @import 'tailwindcss';
+
+@theme {
+  /* Semantic P&L tokens from UI.zip design reference */
+  --color-win: #4ADE80;
+  --color-on-win: #052E16;
+  --color-win-container: #14532D;
+  --color-on-win-container: #DCFCE7;
+
+  --color-loss: #F87171;
+  --color-on-loss: #450A0A;
+  --color-loss-container: #7F1D1D;
+  --color-on-loss-container: #FEE2E2;
+
+  /* Dark theme surface & brand tokens */
+  --color-dark-primary: #8B7CFF;
+  --color-dark-on-primary: #0B0F17;
+  --color-dark-primary-container: #422DB2;
+  --color-dark-on-primary-container: #E4DFFF;
+
+  --color-dark-secondary: #ABA5DC;
+  --color-dark-on-secondary: #1A1443;
+  --color-dark-secondary-container: #2F2A59;
+  --color-dark-on-secondary-container: #E4DFFF;
+
+  --color-dark-tertiary: #FFBA49;
+  --color-dark-on-tertiary: #291800;
+  --color-dark-tertiary-container: #614000;
+  --color-dark-on-tertiary-container: #FFDDB1;
+
+  --color-dark-error: #FFB4AB;
+  --color-dark-on-error: #690005;
+  --color-dark-error-container: #93000A;
+  --color-dark-on-error-container: #FFDAD6;
+
+  --color-dark-background: #0B0F17;
+  --color-dark-on-background: #EEF0FC;
+  --color-dark-surface: #0B0F17;
+  --color-dark-surface-container-lowest: #141923;
+  --color-dark-surface-container-low: #181C24;
+  --color-dark-surface-container: #1E2330;
+  --color-dark-surface-container-high: #252A38;
+  --color-dark-surface-container-highest: #2C3039;
+
+  --color-dark-on-surface: #EEF0FC;
+  --color-dark-on-surface-variant: #A8ABB6;
+  --color-dark-outline: #737781;
+  --color-dark-outline-variant: #2C3039;
+
+  /* Typography */
+  --font-display: 'Outfit', sans-serif;
+  --font-headline: 'Outfit', sans-serif;
+  --font-title: 'Geist', sans-serif;
+  --font-body: 'Geist', sans-serif;
+  --font-label: 'Geist', sans-serif;
+  --font-mono: 'Geist Mono', monospace;
+}
+
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+  user-select: none;
+}

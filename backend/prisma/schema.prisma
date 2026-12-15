@@ -1,6 +1,10 @@
-// Prisma schema. Intentionally contains NO models yet.
-// Models (users, trades, trade_images) will be added from docs/database-erd.md
-// once the open questions in the project report are resolved.
+// Edgelio schema. Source of truth: docs/database-erd.md
+// Notes:
+//  - Money/price columns are NUMERIC (Decimal), never float.
+//  - direction/outcome are VARCHAR guarded by CHECK constraints (see migration SQL),
+//    matching the ERD. CHECK constraints are not expressible in Prisma, so they live
+//    in the hand-reviewed migration.
+//  - UUID primary keys default in the database (gen_random_uuid) so raw SQL inserts work too.
 
 generator client {
   provider = "prisma-client-js"
@@ -9,4 +13,104 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  displayName  String?  @map("display_name") @db.VarChar(100)
+  timezone     String   @default("UTC") @db.VarChar(64)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  accounts TradingAccount[]
+  trades   Trade[]
+  sessions Session[]
+
+  @@map("users")
+}
+
+model TradingAccount {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  name      String   @db.VarChar(100)
+  broker    String?  @db.VarChar(100)
+  currency  String   @default("USD") @db.Char(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trades Trade[]
+
+  @@unique([userId, name])
+  // Target of trades' composite FK: guarantees a trade's account belongs to the same user.
+  @@unique([id, userId])
+  @@index([userId])
+  @@map("trading_accounts")
+}
+
+model Trade {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  accountId      String    @map("account_id") @db.Uuid
+  instrument     String    @db.VarChar(32)
+  direction      String    @db.VarChar(4)
+  entryPrice     Decimal?  @map("entry_price") @db.Decimal(20, 8)
+  exitPrice      Decimal?  @map("exit_price") @db.Decimal(20, 8)
+  stopLoss       Decimal?  @map("stop_loss") @db.Decimal(20, 8)
+  takeProfit     Decimal?  @map("take_profit") @db.Decimal(20, 8)
+  positionSize   Decimal?  @map("position_size") @db.Decimal(20, 8)
+  outcome        String    @default("OPEN") @db.VarChar(12)
+  pnl            Decimal?  @db.Decimal(20, 8)
+  riskReward     Decimal?  @map("risk_reward") @db.Decimal(12, 4)
+  entryTime      DateTime  @map("entry_time") @db.Timestamptz(6)
+  exitTime       DateTime? @map("exit_time") @db.Timestamptz(6)
+  tradingSession String?   @map("trading_session") @db.VarChar(32)
+  strategy       String?   @db.VarChar(100)
+  notes          String?
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account TradingAccount @relation(fields: [accountId, userId], references: [id, userId], onDelete: NoAction)
+  images  TradeImage[]
+
+  @@index([userId, entryTime(sort: Desc)])
+  @@index([userId, outcome])
+  @@index([userId, instrument, entryTime(sort: Desc)])
+  @@index([accountId, entryTime(sort: Desc)])
+  @@map("trades")
+}
+
+model TradeImage {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tradeId          String   @map("trade_id") @db.Uuid
+  storageKey       String   @map("storage_key") @db.VarChar(512)
+  originalFilename String?  @map("original_filename") @db.VarChar(255)
+  mimeType         String   @map("mime_type") @db.VarChar(100)
+  fileSize         BigInt   @map("file_size")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  trade Trade @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+
+  @@index([tradeId])
+  @@map("trade_images")
+}
+
+model Session {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  // SHA-256 (hex) of the random cookie token. The raw token is never stored.
+  tokenHash  String   @unique @map("token_hash") @db.Char(64)
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastUsedAt DateTime @default(now()) @map("last_used_at") @db.Timestamptz(6)
+  userAgent  String?  @map("user_agent") @db.VarChar(255)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
 }

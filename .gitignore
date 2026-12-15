@@ -7,6 +7,9 @@ build/
 coverage/
 *.tsbuildinfo
 
+# Local dev trade screenshot uploads (never commit)
+backend/uploads/
+
 # Environment / secrets
 .env
 .env.*
