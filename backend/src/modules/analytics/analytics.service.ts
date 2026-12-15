@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
-import { AppError } from '../../utils/app-error.js';
+import { AppError, notFound } from '../../utils/app-error.js';
 import type { AnalyticsPeriod, OverviewQuery, PerformanceQuery } from './analytics.schemas.js';
 
 function assertDateRange(from?: Date, to?: Date) {
@@ -12,13 +12,19 @@ function assertDateRange(from?: Date, to?: Date) {
 }
 
 async function resolveCurrency(userId: string, accountId?: string): Promise<string> {
-  const account = accountId
-    ? await prisma.tradingAccount.findFirst({ where: { id: accountId, userId }, select: { currency: true } })
-    : await prisma.tradingAccount.findFirst({
-        where: { userId },
-        orderBy: { createdAt: 'asc' },
-        select: { currency: true },
-      });
+  if (accountId) {
+    const account = await prisma.tradingAccount.findFirst({
+      where: { id: accountId, userId },
+      select: { currency: true },
+    });
+    if (!account) throw notFound('Trading account');
+    return account.currency;
+  }
+  const account = await prisma.tradingAccount.findFirst({
+    where: { userId },
+    orderBy: { createdAt: 'asc' },
+    select: { currency: true },
+  });
   return account?.currency ?? 'USD';
 }
 

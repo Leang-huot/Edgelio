@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useAccounts } from '@/features/accounts/AccountContext';
 import {
   getOverview,
   getPerformance,
@@ -50,6 +51,7 @@ function fmtShortDate(iso: string, period: AnalyticsPeriod): string {
 }
 
 export function DashboardPage({ onOpenTrades, onOpenCalendar }: DashboardPageProps) {
+  const { activeAccountId, activeAccount, loading: accountsLoading } = useAccounts();
   const [preset, setPreset] = useState<RangePreset>('all');
   const [period, setPeriod] = useState<AnalyticsPeriod>('day');
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
@@ -59,15 +61,16 @@ export function DashboardPage({ onOpenTrades, onOpenCalendar }: DashboardPagePro
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (accountsLoading || !activeAccountId) return;
     let active = true;
     setLoading(true);
     setError(null);
     const bounds = rangeBounds(preset);
 
     Promise.all([
-      getOverview(bounds),
-      getPerformance({ period, ...bounds }),
-      listTrades({ limit: 5, sort: 'entryTime:desc', ...bounds }),
+      getOverview({ ...bounds, accountId: activeAccountId }),
+      getPerformance({ period, ...bounds, accountId: activeAccountId }),
+      listTrades({ limit: 5, sort: 'entryTime:desc', ...bounds, accountId: activeAccountId }),
     ])
       .then(([ov, perf, recent]) => {
         if (!active) return;
@@ -86,7 +89,7 @@ export function DashboardPage({ onOpenTrades, onOpenCalendar }: DashboardPagePro
     return () => {
       active = false;
     };
-  }, [preset, period]);
+  }, [preset, period, activeAccountId, accountsLoading]);
 
   const chartData = useMemo(
     () =>
@@ -112,7 +115,9 @@ export function DashboardPage({ onOpenTrades, onOpenCalendar }: DashboardPagePro
             Trading Journal Overview
           </h1>
           <p className="mt-1 text-sm text-dark-on-surface-variant">
-            Performance summary, equity curve, and recent executions.
+            {activeAccount
+              ? `${activeAccount.name}${activeAccount.broker ? ` · ${activeAccount.broker}` : ''} (${activeAccount.currency})`
+              : 'Performance summary, equity curve, and recent executions.'}
           </p>
         </div>
 

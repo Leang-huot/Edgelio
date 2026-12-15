@@ -16,6 +16,7 @@ Running record of what has been done, decisions made, and what is next. Newest p
 | 3 | Authentication | Done |
 | 4 | Trade management (CRUD) | Done |
 | 5 | Images, analytics, dashboard, calendar | Done |
+| 6 | Multi-account management | Done |
 
 ---
 
@@ -117,6 +118,23 @@ Running record of what has been done, decisions made, and what is next. Newest p
 
 ---
 
+## Phase 6 — Multi-Account Management (2026-12-15)
+
+**Decisions**
+- **Account deletion guardrail:** Block deleting any account that still has trades (`409 ACCOUNT_HAS_TRADES`, matching the DB's `ON DELETE NO ACTION` composite FK) and prevent deleting a user's last remaining account (`422 CANNOT_DELETE_LAST_ACCOUNT`).
+- **Editable fields:** Customizable nickname (`name`) plus optional `broker` and 3-letter ISO `currency` (reusing existing `trading_accounts` columns with zero DB migrations).
+
+**Delivered**
+- **Database:** Zero schema migrations required (`trading_accounts` and composite FK `(account_id, user_id)` on `trades` were already in place from Phase 2).
+- **Backend Accounts API (`backend/src/modules/accounts/`):** `GET /api/v1/accounts` (with `tradeCount`), `POST /api/v1/accounts`, `GET /api/v1/accounts/:accountId`, `PATCH /api/v1/accounts/:accountId`, `DELETE /api/v1/accounts/:accountId` with ownership checks, duplicate-nickname `409`, block-delete-with-trades `409`, and last-account `422` guardrails.
+- **Isolation hardening:** Added `accountName` to `SerializedTrade` and enforced `accountId` ownership checks (`404` on unknown/foreign UUID) in `GET /trades`, `GET /analytics/overview`, and `GET /analytics/performance`.
+- **Frontend (`frontend/src/features/accounts/`):** Added `accounts.service.ts`, `AccountContext.tsx` (user-scoped `localStorage` persistence + auto-reconciliation), `AccountSwitcher` in `AppShell`, and `AccountManagerModal` (create, rename nickname, edit broker/currency, delete with guardrails).
+- **Scoped views:** Wired `activeAccountId` into `DashboardPage`, `TradesPage`, `TradeFormModal` (with account selector), `TradeDetailDrawer`, and `CalendarPage`.
+- **Docs:** Added Section `2b. Trading Account Endpoints` and `accountName` response field to `docs/api-documentation.md`.
+- **Verification:** **64 of 64** backend tests pass (`database`, `auth`, `accounts`, `trades`, `analytics`, `images`), and both `backend/` and `frontend/` typecheck and production builds pass.
+
+---
+
 ## Open questions and known issues
 
 - **Reports module** has no API spec yet (calendar is served via `GET /analytics/performance` + `GET /trades`).
@@ -129,5 +147,5 @@ Running record of what has been done, decisions made, and what is next. Newest p
 ## Next steps
 
 1. Push to GitHub (`git push origin main`) and verify the CI workflow passes.
-2. Optional polish: user profile / timezone settings and trading account switcher.
+2. Optional polish: user profile / timezone settings.
 3. Production deployment & Supabase Storage credentials (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`).

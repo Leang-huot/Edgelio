@@ -17,6 +17,7 @@ export interface SerializedTradeImage {
 export interface SerializedTrade {
   id: string;
   accountId: string;
+  accountName: string;
   currency: string;
   instrument: string;
   direction: string;
@@ -48,6 +49,7 @@ export function serializeTrade(t: repo.TradeWithAccount | repo.TradeWithDetail):
   const base: SerializedTrade = {
     id: t.id,
     accountId: t.accountId,
+    accountName: t.account.name,
     currency: t.account.currency,
     instrument: t.instrument,
     direction: t.direction,
@@ -129,6 +131,10 @@ export async function listTrades(userId: string, query: ListTradesQuery) {
     throw new AppError(400, 'VALIDATION_ERROR', 'The request contains invalid fields', [
       { field: 'to', message: 'to must be later than from' },
     ]);
+  }
+  if (query.accountId) {
+    const account = await repo.findAccountForUser(userId, query.accountId);
+    if (!account) throw notFound('Trading account');
   }
   const { items, total } = await repo.listUserTrades(userId, query);
   return {

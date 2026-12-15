@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useAccounts } from '@/features/accounts/AccountContext';
 import { ApiError } from '@/lib/api-client';
 import { deleteTradeImage } from './images.service';
 import { getTrade } from './trades.service';
@@ -38,7 +39,9 @@ const SESSIONS = ['', 'ASIAN', 'LONDON', 'NEWYORK'];
 
 export function TradeFormModal({ trade, onClose, onSave }: TradeFormModalProps) {
   const isEdit = Boolean(trade);
+  const { accounts, activeAccountId } = useAccounts();
 
+  const [accountId, setAccountId] = useState(trade?.accountId ?? activeAccountId ?? '');
   const [instrument, setInstrument] = useState(trade?.instrument ?? '');
   const [direction, setDirection] = useState<TradeDirection>(trade?.direction ?? 'BUY');
   const [outcome, setOutcome] = useState<TradeOutcome>(trade?.outcome ?? 'OPEN');
@@ -119,6 +122,7 @@ export function TradeFormModal({ trade, onClose, onSave }: TradeFormModalProps) 
     }
 
     const payload: CreateTradePayload = {
+      ...(accountId ? { accountId } : {}),
       instrument: instrument.trim().toUpperCase(),
       direction,
       outcome,
@@ -200,6 +204,27 @@ export function TradeFormModal({ trade, onClose, onSave }: TradeFormModalProps) 
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {accounts.length > 0 && (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-dark-on-surface-variant">
+                Trading Account *
+              </label>
+              <select
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                required
+                className={inputCls}
+              >
+                {accounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name} ({acc.currency}){acc.broker ? ` · ${acc.broker}` : ''}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.accountId && <p className="mt-1 text-xs text-loss">{fieldErrors.accountId}</p>}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-dark-on-surface-variant">

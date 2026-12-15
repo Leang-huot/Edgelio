@@ -127,6 +127,56 @@ Example response:
 }
 ```
 
+## 2b. Trading Account Endpoints
+
+All trading account endpoints require authentication and enforce user ownership.
+
+### List trading accounts
+
+`GET /accounts`
+
+Returns all trading accounts owned by the authenticated user, ordered by `createdAt ASC`, including each account's `tradeCount`.
+
+### Create trading account
+
+`POST /accounts`
+
+Request:
+
+```json
+{
+  "name": "FTMO 100k",
+  "broker": "FTMO",
+  "currency": "USD"
+}
+```
+
+- `name` (nickname) is required (1–100 chars, unique per user; duplicates return `409 ACCOUNT_NAME_TAKEN`).
+- `broker` is optional (max 100 chars, nullable).
+- `currency` is optional (3-letter ISO code, normalized to uppercase, default `USD`).
+
+Success: `201 Created`
+
+### Get trading account
+
+`GET /accounts/:accountId`
+
+Returns `200 OK` with the account object or `404` if missing / owned by another user.
+
+### Update trading account
+
+`PATCH /accounts/:accountId`
+
+Supports updating `name`, `broker`, and/or `currency`. Duplicate `name` for the same user returns `409 ACCOUNT_NAME_TAKEN`.
+
+### Delete trading account
+
+`DELETE /accounts/:accountId`
+
+- Returns `409 ACCOUNT_HAS_TRADES` if the account still has trades (delete or reassign trades first).
+- Returns `422 CANNOT_DELETE_LAST_ACCOUNT` if it is the user's only remaining trading account.
+- Success: `204 No Content`.
+
 ## 3. Trade Endpoints
 
 All trade endpoints require authentication and enforce ownership.
@@ -157,6 +207,7 @@ Example response:
     {
       "id": "a1a1a1a1-1111-4444-8888-123456789abc",
       "accountId": "b2b2b2b2-1111-4444-8888-123456789abc",
+      "accountName": "Main Account",
       "currency": "USD",
       "instrument": "XAUUSD",
       "direction": "BUY",

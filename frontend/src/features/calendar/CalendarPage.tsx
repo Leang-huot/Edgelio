@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAccounts } from '@/features/accounts/AccountContext';
 import { getPerformance, type PerformancePoint } from '@/features/analytics/analytics.service';
 import { TradeDetailDrawer } from '@/features/trades/TradeDetailDrawer';
 import * as tradesService from '@/features/trades/trades.service';
@@ -79,6 +80,7 @@ interface CalendarWeekRow {
 }
 
 export function CalendarPage() {
+  const { activeAccountId, loading: accountsLoading } = useAccounts();
   const now = new Date();
   const todayKey = utcDateKey(new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())));
 
@@ -106,7 +108,13 @@ export function CalendarPage() {
     return { gridStart, gridEnd };
   }, [year, monthIdx]);
 
+  useEffect(() => {
+    setSelectedDay(null);
+    setSelectedTrade(null);
+  }, [activeAccountId]);
+
   const loadData = useCallback(async () => {
+    if (accountsLoading || !activeAccountId) return;
     setLoading(true);
     setError(null);
     try {
@@ -118,8 +126,15 @@ export function CalendarPage() {
             period: 'day',
             from: gridBounds.gridStart.toISOString(),
             to: gridBounds.gridEnd.toISOString(),
+            accountId: activeAccountId,
           }),
-          tradesService.listTrades({ from: monthFrom, to: monthTo, limit: 100, sort: 'entryTime:desc' }),
+          tradesService.listTrades({
+            from: monthFrom,
+            to: monthTo,
+            accountId: activeAccountId,
+            limit: 100,
+            sort: 'entryTime:desc',
+          }),
         ]);
         setDailyBuckets(perf.data);
         setCurrency(perf.meta.currency);
@@ -127,7 +142,12 @@ export function CalendarPage() {
       } else {
         const from = new Date(Date.UTC(year, 0, 1)).toISOString();
         const to = new Date(Date.UTC(year + 1, 0, 1)).toISOString();
-        const perf = await getPerformance({ period: 'month', from, to });
+        const perf = await getPerformance({
+          period: 'month',
+          from,
+          to,
+          accountId: activeAccountId,
+        });
         setMonthlyBuckets(perf.data);
         setCurrency(perf.meta.currency);
       }
@@ -136,7 +156,7 @@ export function CalendarPage() {
     } finally {
       setLoading(false);
     }
-  }, [tab, year, monthIdx, gridBounds]);
+  }, [tab, year, monthIdx, gridBounds, activeAccountId, accountsLoading]);
 
   useEffect(() => {
     loadData();

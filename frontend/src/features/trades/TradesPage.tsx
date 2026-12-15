@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useAccounts } from '@/features/accounts/AccountContext';
 import { getOverview, type AnalyticsOverview } from '@/features/analytics/analytics.service';
 import { ApiError } from '@/lib/api-client';
 import { uploadTradeImage } from './images.service';
@@ -39,6 +40,7 @@ function fmtPnl(pnl: string | null, currency: string): string {
 }
 
 export function TradesPage() {
+  const { activeAccountId, activeAccount, loading: accountsLoading, refreshAccounts } = useAccounts();
   const [trades, setTrades] = useState<Trade[]>([]);
   const [meta, setMeta] = useState<TradeListMeta>({ page: 1, limit: PAGE_LIMIT, total: 0 });
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
@@ -56,19 +58,27 @@ export function TradesPage() {
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
   const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
 
+  // Reset pagination & open drawer when switching accounts.
+  useEffect(() => {
+    setPage(1);
+    setSelectedTrade(null);
+  }, [activeAccountId]);
+
   const loadTrades = useCallback(async () => {
+    if (accountsLoading || !activeAccountId) return;
     setLoading(true);
     setError(null);
     try {
       const [res, ov] = await Promise.all([
         tradesService.listTrades({
+          accountId: activeAccountId,
           instrument: instrument || undefined,
           outcome: outcome || undefined,
           sort,
           page,
           limit: PAGE_LIMIT,
         }),
-        getOverview(),
+        getOverview({ accountId: activeAccountId }),
       ]);
       setTrades(res.data);
       setMeta(res.meta);
@@ -78,14 +88,14 @@ export function TradesPage() {
     } finally {
       setLoading(false);
     }
-  }, [instrument, outcome, sort, page]);
+  }, [activeAccountId, accountsLoading, instrument, outcome, sort, page]);
 
   useEffect(() => {
     loadTrades();
   }, [loadTrades]);
 
   const netPnlNum = overview ? Number(overview.netPnl) : 0;
-  const currency = overview?.currency ?? trades[0]?.currency ?? 'USD';
+  const currency = overview?.currency ?? activeAccount?.currency ?? trades[0]?.currency ?? 'USD';
 
   async function handleSaveTrade(
     payload: CreateTradePayload,
@@ -104,7 +114,7 @@ export function TradesPage() {
       const refreshed = await tradesService.getTrade(saved.id);
       setSelectedTrade(refreshed);
     }
-    await loadTrades();
+    await Promise.all([loadTrades(), refreshAccounts()]);
   }
 
   async function handleDeleteTrade(trade: Trade) {
@@ -113,7 +123,7 @@ export function TradesPage() {
     try {
       await tradesService.deleteTrade(trade.id);
       if (selectedTrade?.id === trade.id) setSelectedTrade(null);
-      await loadTrades();
+      await Promise.all([loadTrades(), refreshAccounts()]);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to delete trade');
     }

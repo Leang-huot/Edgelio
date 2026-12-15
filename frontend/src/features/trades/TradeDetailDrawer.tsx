@@ -101,6 +101,7 @@ export function TradeDetailDrawer({ trade, onClose, onEdit, onDelete }: TradeDet
                 </span>
               </div>
               <p className="mt-1 text-xs text-dark-on-surface-variant">
+                {trade.accountName ? `${trade.accountName} · ` : ''}
                 {trade.strategy || 'No strategy'} {trade.tradingSession ? `· ${trade.tradingSession}` : ''}
               </p>
             </div>

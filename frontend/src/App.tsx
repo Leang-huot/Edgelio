@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AccountProvider } from '@/features/accounts/AccountContext';
 import { AuthProvider, useAuth } from '@/features/auth/AuthContext';
 import { AuthPage } from '@/features/auth/AuthPage';
 import { CalendarPage } from '@/features/calendar/CalendarPage';
@@ -28,16 +29,18 @@ function AuthenticatedApp() {
   }
 
   return (
-    <AppShell activeSection={section} onSelectSection={setSection}>
-      {section === 'dashboard' && (
-        <DashboardPage
-          onOpenTrades={() => setSection('trades')}
-          onOpenCalendar={() => setSection('calendar')}
-        />
-      )}
-      {section === 'trades' && <TradesPage />}
-      {section === 'calendar' && <CalendarPage />}
-    </AppShell>
+    <AccountProvider>
+      <AppShell activeSection={section} onSelectSection={setSection}>
+        {section === 'dashboard' && (
+          <DashboardPage
+            onOpenTrades={() => setSection('trades')}
+            onOpenCalendar={() => setSection('calendar')}
+          />
+        )}
+        {section === 'trades' && <TradesPage />}
+        {section === 'calendar' && <CalendarPage />}
+      </AppShell>
+    </AccountProvider>
   );
 }
 

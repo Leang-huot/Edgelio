@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { AccountSwitcher } from '@/features/accounts/AccountSwitcher';
 import { useAuth } from '@/features/auth/AuthContext';
 
 export type NavSection = 'trades' | 'dashboard' | 'calendar';
@@ -64,6 +65,9 @@ export function AppShell({ activeSection, onSelectSection, children }: AppShellP
               </span>
             </button>
           </div>
+
+          {/* Trading Account Switcher */}
+          <AccountSwitcher collapsed={collapsed} />
 
           {/* Primary Navigation */}
           <nav aria-label="Main navigation" className="flex gap-1 md:flex-col">

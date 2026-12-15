@@ -23,6 +23,7 @@ export interface TradeImage {
 export interface Trade {
   id: string;
   accountId: string;
+  accountName?: string;
   currency: string;
   instrument: string;
   direction: TradeDirection;
