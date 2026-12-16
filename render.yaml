@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: edgelio-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install && npx prisma generate && npm run build
+    startCommand: npx prisma migrate deploy && npm start
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_TTL_DAYS
+        value: "14"
+      - key: COOKIE_SAME_SITE
+        value: lax
+      - key: SUPABASE_STORAGE_BUCKET
+        value: trade-images
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

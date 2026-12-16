@@ -15,8 +15,8 @@ declare global {
 
 export const cookieOptions = (): CookieOptions => ({
   httpOnly: true,
-  sameSite: 'lax',
-  secure: env.NODE_ENV === 'production',
+  sameSite: env.COOKIE_SAME_SITE,
+  secure: env.NODE_ENV === 'production' || env.COOKIE_SAME_SITE === 'none',
   path: '/',
 });
 

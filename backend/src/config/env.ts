@@ -4,7 +4,12 @@ import { z } from 'zod';
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
-  CORS_ORIGIN: z.string().url().default('http://localhost:5173'),
+  CORS_ORIGIN: z
+    .string()
+    .url()
+    .transform((s) => s.replace(/\/+$/, ''))
+    .default('http://localhost:5173'),
+  COOKIE_SAME_SITE: z.enum(['lax', 'none']).default('lax'),
   // Required once the database layer is used; optional so the health check runs without a DB.
   DATABASE_URL: z.string().optional(),
   SESSION_TTL_DAYS: z.coerce.number().int().positive().default(14),
