@@ -22,12 +22,49 @@ type SeedTrade = {
   session: 'ASIAN' | 'LONDON' | 'NEWYORK';
   strategy: string;
   notes: string;
+  beforeTradeNotes?: string;
+  duringTradeNotes?: string;
+  afterTradeNotes?: string;
 };
 
 const TRADES: SeedTrade[] = [
   // --- Alex / "IC Markets Live" (USD)
-  { account: 'IC Markets Live', instrument: 'XAUUSD', direction: 'BUY', entry: '2650.50', exit: '2660.50', sl: '2645.50', tp: '2665.50', size: '0.10', entryTime: '2026-12-01T09:30:00Z', minutes: 45, session: 'LONDON', strategy: 'Liquidity Sweep', notes: 'Swept Asian low, reclaimed, clean 2R.' },
-  { account: 'IC Markets Live', instrument: 'XAUUSD', direction: 'SELL', entry: '2672.00', exit: '2678.00', sl: '2678.00', tp: '2660.00', size: '0.10', entryTime: '2026-12-02T14:10:00Z', minutes: 25, session: 'NEWYORK', strategy: 'Range Reversal', notes: 'Stopped out on NFP-style spike.' },
+  {
+    account: 'IC Markets Live',
+    instrument: 'XAUUSD',
+    direction: 'BUY',
+    entry: '2650.50',
+    exit: '2660.50',
+    sl: '2645.50',
+    tp: '2665.50',
+    size: '0.10',
+    entryTime: '2026-12-01T09:30:00Z',
+    minutes: 45,
+    session: 'LONDON',
+    strategy: 'Liquidity Sweep',
+    notes: 'Swept Asian low, reclaimed, clean 2R.',
+    beforeTradeNotes: 'Asian session low resting at 2648 with bullish H4 structure. Waiting for London sweep and M15 reclaim.',
+    duringTradeNotes: 'Price wicked below 2648 and closed back above 2650.50 with strong displacement. Held calmly without moving stop early.',
+    afterTradeNotes: 'Clean 2R execution. Patience waiting for the M15 body close avoided early drawdown.',
+  },
+  {
+    account: 'IC Markets Live',
+    instrument: 'XAUUSD',
+    direction: 'SELL',
+    entry: '2672.00',
+    exit: '2678.00',
+    sl: '2678.00',
+    tp: '2660.00',
+    size: '0.10',
+    entryTime: '2026-12-02T14:10:00Z',
+    minutes: 25,
+    session: 'NEWYORK',
+    strategy: 'Range Reversal',
+    notes: 'Stopped out on NFP-style spike.',
+    beforeTradeNotes: 'Testing upper range boundary at 2672 ahead of NY open.',
+    duringTradeNotes: 'High-impact USD release caused sudden spread expansion and fast wick.',
+    afterTradeNotes: 'Stopped out on news spike. Rule reminder: stand aside 15 minutes before red-folder releases.',
+  },
   { account: 'IC Markets Live', instrument: 'EURUSD', direction: 'BUY', entry: '1.05420', exit: '1.05880', sl: '1.05220', tp: '1.05900', size: '0.50', entryTime: '2026-12-03T08:05:00Z', minutes: 190, session: 'LONDON', strategy: 'Trend Pullback', notes: 'Pullback to 20 EMA on H1.' },
   { account: 'IC Markets Live', instrument: 'EURUSD', direction: 'SELL', entry: '1.06110', exit: '1.06260', sl: '1.06260', tp: '1.05800', size: '0.50', entryTime: '2026-12-04T13:40:00Z', minutes: 55, session: 'NEWYORK', strategy: 'Breakout', notes: 'Fakeout below support.' },
   { account: 'IC Markets Live', instrument: 'GBPUSD', direction: 'SELL', entry: '1.26800', exit: '1.26150', sl: '1.27100', tp: '1.26100', size: '0.30', entryTime: '2026-12-07T07:20:00Z', minutes: 240, session: 'LONDON', strategy: 'Trend Pullback', notes: 'Lower high into supply.' },
@@ -115,6 +152,9 @@ export async function runSeed(prisma: PrismaClient): Promise<void> {
           tradingSession: t.session,
           strategy: t.strategy,
           notes: t.notes,
+          beforeTradeNotes: t.beforeTradeNotes ?? (!t.exit ? t.notes : null),
+          duringTradeNotes: t.duringTradeNotes ?? null,
+          afterTradeNotes: t.afterTradeNotes ?? (t.exit ? t.notes : null),
           ...buildTradeFields(t),
         },
       }),

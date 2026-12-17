@@ -93,6 +93,8 @@ describe('trades CRUD and ownership', () => {
         tradingSession: 'LONDON',
         strategy: 'Liquidity Sweep',
         notes: 'Initial open trade',
+        beforeTradeNotes: 'Bullish H4 bias, waiting for Asian low sweep.',
+        duringTradeNotes: 'Entered after M15 displacement candle.',
       }),
     });
 
@@ -102,6 +104,9 @@ describe('trades CRUD and ownership', () => {
     assert.equal(r.body.data.entryPrice, '2650.5');
     assert.equal(r.body.data.outcome, 'OPEN');
     assert.equal(r.body.data.currency, 'USD');
+    assert.equal(r.body.data.beforeTradeNotes, 'Bullish H4 bias, waiting for Asian low sweep.');
+    assert.equal(r.body.data.duringTradeNotes, 'Entered after M15 displacement candle.');
+    assert.equal(r.body.data.afterTradeNotes, null);
     assert.ok(r.body.data.accountId);
     tradeId = r.body.data.id;
   });
@@ -312,12 +317,25 @@ describe('trades CRUD and ownership', () => {
         pnl: '100.00',
         riskReward: '2.00',
         notes: 'Closed at 2R',
+        duringTradeNotes: null,
+        afterTradeNotes: 'Followed plan completely and exited cleanly at 2R target.',
       }),
     });
     assert.equal(closed.res.status, 200);
     assert.equal(closed.body.data.outcome, 'WIN');
     assert.equal(closed.body.data.pnl, '100');
     assert.equal(closed.body.data.notes, 'Closed at 2R');
+    assert.equal(closed.body.data.beforeTradeNotes, 'Bullish H4 bias, waiting for Asian low sweep.');
+    assert.equal(closed.body.data.duringTradeNotes, null);
+    assert.equal(closed.body.data.afterTradeNotes, 'Followed plan completely and exited cleanly at 2R target.');
+
+    // Rejects overly long comment note (> 10,000 chars) -> 400
+    const tooLongNote = await req(`/trades/${tradeId}`, {
+      method: 'PATCH',
+      cookie: aliceCookie,
+      body: JSON.stringify({ afterTradeNotes: 'x'.repeat(10001) }),
+    });
+    assert.equal(tooLongNote.res.status, 400);
   });
 
   it('deletes a trade for owner, blocks other user', async () => {

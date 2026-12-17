@@ -34,6 +34,9 @@ export interface SerializedTrade {
   tradingSession: string | null;
   strategy: string | null;
   notes: string | null;
+  beforeTradeNotes: string | null;
+  duringTradeNotes: string | null;
+  afterTradeNotes: string | null;
   createdAt: string;
   updatedAt: string;
   images?: SerializedTradeImage[];
@@ -66,6 +69,9 @@ export function serializeTrade(t: repo.TradeWithAccount | repo.TradeWithDetail):
     tradingSession: t.tradingSession,
     strategy: t.strategy,
     notes: t.notes,
+    beforeTradeNotes: t.beforeTradeNotes,
+    duringTradeNotes: t.duringTradeNotes,
+    afterTradeNotes: t.afterTradeNotes,
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
   };
@@ -181,6 +187,9 @@ export async function createTrade(userId: string, input: CreateTradeInput): Prom
     tradingSession: input.tradingSession ?? null,
     strategy: input.strategy ?? null,
     notes: input.notes ?? null,
+    beforeTradeNotes: input.beforeTradeNotes ?? null,
+    duringTradeNotes: input.duringTradeNotes ?? null,
+    afterTradeNotes: input.afterTradeNotes ?? null,
   });
 
   return serializeTrade(created);
@@ -225,6 +234,9 @@ export async function updateTrade(
     ...(input.tradingSession !== undefined ? { tradingSession: input.tradingSession } : {}),
     ...(input.strategy !== undefined ? { strategy: input.strategy } : {}),
     ...(input.notes !== undefined ? { notes: input.notes } : {}),
+    ...(input.beforeTradeNotes !== undefined ? { beforeTradeNotes: input.beforeTradeNotes } : {}),
+    ...(input.duringTradeNotes !== undefined ? { duringTradeNotes: input.duringTradeNotes } : {}),
+    ...(input.afterTradeNotes !== undefined ? { afterTradeNotes: input.afterTradeNotes } : {}),
   });
 
   if (!updated) throw notFound('Trade');

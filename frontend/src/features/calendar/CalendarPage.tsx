@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAccounts } from '@/features/accounts/AccountContext';
 import { getPerformance, type PerformancePoint } from '@/features/analytics/analytics.service';
+import { uploadTradeImage } from '@/features/trades/images.service';
 import { TradeDetailDrawer } from '@/features/trades/TradeDetailDrawer';
+import { TradeFormModal } from '@/features/trades/TradeFormModal';
 import * as tradesService from '@/features/trades/trades.service';
-import type { Trade } from '@/features/trades/trades.types';
+import type { CreateTradePayload, Trade } from '@/features/trades/trades.types';
 import { ApiError } from '@/lib/api-client';
 
 type CalendarTab = 'daily' | 'monthly';
@@ -97,6 +99,7 @@ export function CalendarPage() {
 
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
+  const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
 
   // Compute the full 6-week (42-day) grid bounds (Monday-start) so leading/trailing days also have accurate weekly totals.
   const gridBounds = useMemo(() => {
@@ -263,6 +266,26 @@ export function CalendarPage() {
     setYear(t.getFullYear());
     setMonthIdx(t.getMonth());
     setSelectedDay(null);
+  }
+
+  async function handleSaveTrade(
+    payload: CreateTradePayload,
+    tradeId: string | undefined,
+    files: File[],
+  ): Promise<void> {
+    const saved = tradeId
+      ? await tradesService.updateTrade(tradeId, payload)
+      : await tradesService.createTrade(payload);
+
+    for (const file of files) {
+      await uploadTradeImage(saved.id, file);
+    }
+
+    if (selectedTrade?.id === saved.id) {
+      const refreshed = await tradesService.getTrade(saved.id);
+      setSelectedTrade(refreshed);
+    }
+    await loadData();
   }
 
   async function handleDeleteTrade(trade: Trade) {
@@ -694,11 +717,19 @@ export function CalendarPage() {
         </section>
       )}
 
+      {editingTrade && (
+        <TradeFormModal
+          trade={editingTrade}
+          onClose={() => setEditingTrade(null)}
+          onSave={handleSaveTrade}
+        />
+      )}
+
       {selectedTrade && (
         <TradeDetailDrawer
           trade={selectedTrade}
           onClose={() => setSelectedTrade(null)}
-          onEdit={() => setSelectedTrade(null)}
+          onEdit={(t) => setEditingTrade(t)}
           onDelete={handleDeleteTrade}
         />
       )}

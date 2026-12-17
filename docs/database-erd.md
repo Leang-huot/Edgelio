@@ -72,6 +72,9 @@ erDiagram
         varchar trading_session
         varchar strategy
         text notes
+        text before_trade_notes
+        text during_trade_notes
+        text after_trade_notes
         timestamptz created_at
         timestamptz updated_at
     }
@@ -157,7 +160,10 @@ Stores individual trade records.
 | exit_time | TIMESTAMPTZ | Optional |
 | trading_session | VARCHAR(32) | Optional |
 | strategy | VARCHAR(100) | Optional |
-| notes | TEXT | Optional |
+| notes | TEXT | Optional legacy note field |
+| before_trade_notes | TEXT | Optional pre-trade setup & plan notes |
+| during_trade_notes | TEXT | Optional in-trade execution & management notes |
+| after_trade_notes | TEXT | Optional post-trade review & lessons learned |
 | created_at | TIMESTAMPTZ | Required |
 | updated_at | TIMESTAMPTZ | Required |
 

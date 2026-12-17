@@ -71,6 +71,47 @@ export function TradeDetailDrawer({ trade, onClose, onEdit, onDelete }: TradeDet
   }
 
   const pnlNum = trade.pnl !== null ? Number(trade.pnl) : null;
+  const hasStructuredNotes = Boolean(
+    trade.beforeTradeNotes || trade.duringTradeNotes || trade.afterTradeNotes,
+  );
+  const beforeNote = hasStructuredNotes
+    ? trade.beforeTradeNotes
+    : trade.outcome === 'OPEN'
+      ? trade.notes
+      : null;
+  const duringNote = hasStructuredNotes ? trade.duringTradeNotes : null;
+  const afterNote = hasStructuredNotes
+    ? trade.afterTradeNotes
+    : trade.outcome !== 'OPEN'
+      ? trade.notes
+      : null;
+
+  const noteSections = [
+    {
+      step: '1',
+      title: 'Before Trade',
+      subtitle: 'Pre-trade plan',
+      badgeCls: 'bg-dark-primary-container text-dark-on-primary-container',
+      value: beforeNote,
+      emptyText: 'No before-trade notes recorded.',
+    },
+    {
+      step: '2',
+      title: 'During Trade',
+      subtitle: 'In-trade management',
+      badgeCls: 'bg-dark-tertiary-container text-dark-on-tertiary-container',
+      value: duringNote,
+      emptyText: 'No during-trade notes recorded.',
+    },
+    {
+      step: '3',
+      title: 'After Trade',
+      subtitle: 'Post-trade review',
+      badgeCls: 'bg-win-container text-on-win-container',
+      value: afterNote,
+      emptyText: 'No after-trade notes recorded.',
+    },
+  ] as const;
 
   return (
     <>
@@ -171,11 +212,29 @@ export function TradeDetailDrawer({ trade, onClose, onEdit, onDelete }: TradeDet
               </div>
             </div>
 
-            <div>
-              <h3 className="mb-1.5 text-xs font-medium text-dark-on-surface-variant">Journal Notes</h3>
-              <div className="rounded-xl border border-dark-outline-variant/50 bg-dark-surface-container-low/60 p-3.5 text-sm leading-relaxed text-dark-on-surface whitespace-pre-wrap">
-                {trade.notes || <span className="text-dark-outline">No notes recorded.</span>}
-              </div>
+            <div className="space-y-2.5">
+              <h3 className="text-xs font-medium text-dark-on-surface-variant">Trade Comment Notes</h3>
+              {noteSections.map((sec) => (
+                <div
+                  key={sec.step}
+                  className="rounded-xl border border-dark-outline-variant/50 bg-dark-surface-container-low/60 p-3.5"
+                >
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold ${sec.badgeCls}`}
+                      >
+                        {sec.step}
+                      </span>
+                      <span className="text-xs font-semibold text-dark-on-surface">{sec.title}</span>
+                    </div>
+                    <span className="text-[11px] text-dark-on-surface-variant">{sec.subtitle}</span>
+                  </div>
+                  <div className="text-sm leading-relaxed whitespace-pre-wrap text-dark-on-surface">
+                    {sec.value || <span className="text-xs text-dark-outline">{sec.emptyText}</span>}
+                  </div>
+                </div>
+              ))}
             </div>
 
             {/* Chart Snapshots (Screenshots) Section */}

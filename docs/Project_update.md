@@ -2,7 +2,7 @@
 
 Running record of what has been done, decisions made, and what is next. Newest phase last. Update this file at the end of each phase.
 
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-17
 
 ---
 
@@ -17,6 +17,7 @@ Running record of what has been done, decisions made, and what is next. Newest p
 | 4 | Trade management (CRUD) | Done |
 | 5 | Images, analytics, dashboard, calendar | Done |
 | 6 | Multi-account management | Done |
+| 7 | 3-stage trade comment sections (Before, During, After) | Done |
 
 ---
 
@@ -132,6 +133,16 @@ Running record of what has been done, decisions made, and what is next. Newest p
 - **Scoped views:** Wired `activeAccountId` into `DashboardPage`, `TradesPage`, `TradeFormModal` (with account selector), `TradeDetailDrawer`, and `CalendarPage`.
 - **Docs:** Added Section `2b. Trading Account Endpoints` and `accountName` response field to `docs/api-documentation.md`.
 - **Verification:** **64 of 64** backend tests pass (`database`, `auth`, `accounts`, `trades`, `analytics`, `images`), and both `backend/` and `frontend/` typecheck and production builds pass.
+
+---
+
+## Phase 7 — 3-Stage Trade Comment Notes (2026-12-17)
+
+**Delivered**
+- **Database:** Added `before_trade_notes`, `during_trade_notes`, and `after_trade_notes` (`TEXT`, nullable) to `trades` via migration `20261217000000_add_trade_note_sections` (with non-destructive backfill of existing `notes` and rollback `20261217000000_add_trade_note_sections.down.sql`). Kept `notes` column for backward compatibility.
+- **Backend (`backend/src/modules/trades/`):** Added `beforeTradeNotes`, `duringTradeNotes`, and `afterTradeNotes` validation (max 10,000 chars each, nullable) and serialization across `POST /trades`, `GET /trades`, `GET /trades/:tradeId`, and `PATCH /trades/:tradeId`. Updated `seed.ts` with multi-stage trade comments.
+- **Frontend (`TradeFormModal.tsx`, `TradeDetailDrawer.tsx`, `CalendarPage.tsx`):** Replaced the single notes box with three dedicated sections — **1. Before Trade**, **2. During Trade**, and **3. After Trade** — in both the trade log/edit modal and the trade detail drawer (including editing directly from the calendar drawer).
+- **Docs & Tests:** Updated `docs/database-erd.md`, `docs/api-documentation.md`, `backend/tests/database.test.ts`, and `backend/tests/trades.test.ts`.
 
 ---
 

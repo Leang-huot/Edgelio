@@ -74,6 +74,13 @@ describe('schema', () => {
     assert.equal(rows.length, 7);
     for (const r of rows) assert.equal(r.data_type, 'numeric', r.column_name);
   });
+  it('stores the three structured trade note columns as TEXT', async () => {
+    const rows = await prisma.$queryRaw<{ column_name: string; data_type: string }[]>`
+      SELECT column_name, data_type FROM information_schema.columns
+      WHERE table_name = 'trades' AND column_name IN ('before_trade_notes','during_trade_notes','after_trade_notes')`;
+    assert.equal(rows.length, 3);
+    for (const r of rows) assert.equal(r.data_type, 'text', r.column_name);
+  });
   it('has the expected indexes', async () => {
     const rows = await prisma.$queryRaw<{ indexname: string }[]>`SELECT indexname FROM pg_indexes WHERE schemaname='public'`;
     const names = rows.map((r) => r.indexname);

@@ -223,7 +223,10 @@ Example response:
       "exitTime": "2026-12-10T10:15:00.000Z",
       "tradingSession": "LONDON",
       "strategy": "Liquidity Sweep",
-      "notes": "Example journal note",
+      "notes": null,
+      "beforeTradeNotes": "Asian low sweep setup with bullish H4 structure.",
+      "duringTradeNotes": "Held through minor M5 pullback without moving stop early.",
+      "afterTradeNotes": "Clean 2R execution following plan.",
       "createdAt": "2026-12-10T10:16:00.000Z",
       "updatedAt": "2026-12-10T10:16:00.000Z"
     }
@@ -261,7 +264,9 @@ Request:
   "exitTime": "2026-12-10T10:15:00Z",
   "tradingSession": "LONDON",
   "strategy": "Liquidity Sweep",
-  "notes": "Example journal note"
+  "beforeTradeNotes": "Asian low sweep setup with bullish H4 structure.",
+  "duringTradeNotes": "Held through minor M5 pullback without moving stop early.",
+  "afterTradeNotes": "Clean 2R execution following plan."
 }
 ```
 

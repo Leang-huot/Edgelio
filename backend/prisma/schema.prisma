@@ -66,10 +66,13 @@ model Trade {
   riskReward     Decimal?  @map("risk_reward") @db.Decimal(12, 4)
   entryTime      DateTime  @map("entry_time") @db.Timestamptz(6)
   exitTime       DateTime? @map("exit_time") @db.Timestamptz(6)
-  tradingSession String?   @map("trading_session") @db.VarChar(32)
-  strategy       String?   @db.VarChar(100)
-  notes          String?
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  tradingSession   String?   @map("trading_session") @db.VarChar(32)
+  strategy         String?   @db.VarChar(100)
+  notes            String?
+  beforeTradeNotes String?   @map("before_trade_notes")
+  duringTradeNotes String?   @map("during_trade_notes")
+  afterTradeNotes  String?   @map("after_trade_notes")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)

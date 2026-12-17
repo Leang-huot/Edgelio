@@ -40,6 +40,9 @@ export interface Trade {
   tradingSession: string | null;
   strategy: string | null;
   notes: string | null;
+  beforeTradeNotes: string | null;
+  duringTradeNotes: string | null;
+  afterTradeNotes: string | null;
   createdAt: string;
   updatedAt: string;
   images?: TradeImage[];
@@ -79,6 +82,9 @@ export interface CreateTradePayload {
   tradingSession?: string | null;
   strategy?: string | null;
   notes?: string | null;
+  beforeTradeNotes?: string | null;
+  duringTradeNotes?: string | null;
+  afterTradeNotes?: string | null;
 }
 
 export type UpdateTradePayload = Partial<CreateTradePayload>;

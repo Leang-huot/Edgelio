@@ -37,6 +37,7 @@ const isoDate = (label: string) =>
 const positivePrice = (label: string) => decimalString(DECIMAL_20_8_RE, label, { positive: true });
 const signedDecimal = (label: string) => decimalString(DECIMAL_20_8_RE, label);
 const riskRewardDecimal = decimalString(DECIMAL_12_4_RE, 'riskReward');
+const tradeNoteField = z.string().max(10000).nullable().optional();
 
 export const tradeIdParamSchema = z.object({
   tradeId: z.string().uuid('tradeId must be a valid UUID'),
@@ -59,7 +60,10 @@ export const createTradeSchema = z
     exitTime: isoDate('exitTime').nullable().optional(),
     tradingSession: z.string().trim().min(1).max(32).nullable().optional(),
     strategy: z.string().trim().min(1).max(100).nullable().optional(),
-    notes: z.string().max(10000).nullable().optional(),
+    notes: tradeNoteField,
+    beforeTradeNotes: tradeNoteField,
+    duringTradeNotes: tradeNoteField,
+    afterTradeNotes: tradeNoteField,
   })
   .strict();
 
@@ -80,7 +84,10 @@ export const updateTradeSchema = z
     exitTime: isoDate('exitTime').nullable().optional(),
     tradingSession: z.string().trim().min(1).max(32).nullable().optional(),
     strategy: z.string().trim().min(1).max(100).nullable().optional(),
-    notes: z.string().max(10000).nullable().optional(),
+    notes: tradeNoteField,
+    beforeTradeNotes: tradeNoteField,
+    duringTradeNotes: tradeNoteField,
+    afterTradeNotes: tradeNoteField,
   })
   .strict();
 

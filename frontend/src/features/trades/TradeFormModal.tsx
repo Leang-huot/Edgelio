@@ -35,11 +35,34 @@ function fromDatetimeLocal(local: string): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
+function resolveInitialNoteSections(trade?: Trade | null) {
+  if (!trade) {
+    return { before: '', during: '', after: '' };
+  }
+  const hasStructured = Boolean(
+    trade.beforeTradeNotes || trade.duringTradeNotes || trade.afterTradeNotes,
+  );
+  if (hasStructured) {
+    return {
+      before: trade.beforeTradeNotes ?? '',
+      during: trade.duringTradeNotes ?? '',
+      after: trade.afterTradeNotes ?? '',
+    };
+  }
+  if (trade.notes) {
+    return trade.outcome === 'OPEN'
+      ? { before: trade.notes, during: '', after: '' }
+      : { before: '', during: '', after: trade.notes };
+  }
+  return { before: '', during: '', after: '' };
+}
+
 const SESSIONS = ['', 'ASIAN', 'LONDON', 'NEWYORK'];
 
 export function TradeFormModal({ trade, onClose, onSave }: TradeFormModalProps) {
   const isEdit = Boolean(trade);
   const { accounts, activeAccountId } = useAccounts();
+  const initialNotes = resolveInitialNoteSections(trade);
 
   const [accountId, setAccountId] = useState(trade?.accountId ?? activeAccountId ?? '');
   const [instrument, setInstrument] = useState(trade?.instrument ?? '');
@@ -56,7 +79,9 @@ export function TradeFormModal({ trade, onClose, onSave }: TradeFormModalProps) 
   const [exitTime, setExitTime] = useState(toDatetimeLocal(trade?.exitTime));
   const [tradingSession, setTradingSession] = useState(trade?.tradingSession ?? '');
   const [strategy, setStrategy] = useState(trade?.strategy ?? '');
-  const [notes, setNotes] = useState(trade?.notes ?? '');
+  const [beforeTradeNotes, setBeforeTradeNotes] = useState(initialNotes.before);
+  const [duringTradeNotes, setDuringTradeNotes] = useState(initialNotes.during);
+  const [afterTradeNotes, setAfterTradeNotes] = useState(initialNotes.after);
   const [existingImages, setExistingImages] = useState<TradeImage[]>(trade?.images ?? []);
   const [queuedFiles, setQueuedFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -137,7 +162,10 @@ export function TradeFormModal({ trade, onClose, onSave }: TradeFormModalProps) 
       exitTime: fromDatetimeLocal(exitTime),
       tradingSession: tradingSession.trim() ? tradingSession.trim() : null,
       strategy: strategy.trim() ? strategy.trim() : null,
-      notes: notes.trim() ? notes.trim() : null,
+      notes: null,
+      beforeTradeNotes: beforeTradeNotes.trim() ? beforeTradeNotes.trim() : null,
+      duringTradeNotes: duringTradeNotes.trim() ? duringTradeNotes.trim() : null,
+      afterTradeNotes: afterTradeNotes.trim() ? afterTradeNotes.trim() : null,
     };
 
     setSubmitting(true);
@@ -449,16 +477,94 @@ export function TradeFormModal({ trade, onClose, onSave }: TradeFormModalProps) 
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-dark-on-surface-variant">Notes</label>
-            <textarea
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Setup rationale, execution notes, lessons learned…"
-              className={inputCls}
-            />
-            {fieldErrors.notes && <p className="mt-1 text-xs text-loss">{fieldErrors.notes}</p>}
+          <div className="space-y-3 rounded-2xl border border-dark-outline-variant/60 bg-dark-surface-container-low/40 p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold tracking-wide text-dark-on-surface uppercase">
+                Trade Comment Notes
+              </span>
+              <span className="text-[11px] text-dark-on-surface-variant">3 stages · optional</span>
+            </div>
+
+            <div>
+              <label
+                htmlFor="before-trade-notes"
+                className="mb-1.5 flex items-center gap-2 text-xs font-medium text-dark-on-surface"
+              >
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-dark-primary-container text-[11px] font-semibold text-dark-on-primary-container">
+                  1
+                </span>
+                <span>Before Trade</span>
+                <span className="text-[11px] font-normal text-dark-on-surface-variant">
+                  · Pre-trade plan &amp; setup
+                </span>
+              </label>
+              <textarea
+                id="before-trade-notes"
+                rows={2}
+                maxLength={10000}
+                value={beforeTradeNotes}
+                onChange={(e) => setBeforeTradeNotes(e.target.value)}
+                placeholder="Setup rationale, market bias, confluences, and entry plan…"
+                className={inputCls}
+              />
+              {fieldErrors.beforeTradeNotes && (
+                <p className="mt-1 text-xs text-loss">{fieldErrors.beforeTradeNotes}</p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="during-trade-notes"
+                className="mb-1.5 flex items-center gap-2 text-xs font-medium text-dark-on-surface"
+              >
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-dark-tertiary-container text-[11px] font-semibold text-dark-on-tertiary-container">
+                  2
+                </span>
+                <span>During Trade</span>
+                <span className="text-[11px] font-normal text-dark-on-surface-variant">
+                  · Execution &amp; management
+                </span>
+              </label>
+              <textarea
+                id="during-trade-notes"
+                rows={2}
+                maxLength={10000}
+                value={duringTradeNotes}
+                onChange={(e) => setDuringTradeNotes(e.target.value)}
+                placeholder="Live execution notes, stop/target adjustments, and emotions while in trade…"
+                className={inputCls}
+              />
+              {fieldErrors.duringTradeNotes && (
+                <p className="mt-1 text-xs text-loss">{fieldErrors.duringTradeNotes}</p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="after-trade-notes"
+                className="mb-1.5 flex items-center gap-2 text-xs font-medium text-dark-on-surface"
+              >
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-win-container text-[11px] font-semibold text-on-win-container">
+                  3
+                </span>
+                <span>After Trade</span>
+                <span className="text-[11px] font-normal text-dark-on-surface-variant">
+                  · Post-trade review &amp; lessons
+                </span>
+              </label>
+              <textarea
+                id="after-trade-notes"
+                rows={2}
+                maxLength={10000}
+                value={afterTradeNotes}
+                onChange={(e) => setAfterTradeNotes(e.target.value)}
+                placeholder="Post-trade review, what went well or wrong, and key takeaways…"
+                className={inputCls}
+              />
+              {fieldErrors.afterTradeNotes && (
+                <p className="mt-1 text-xs text-loss">{fieldErrors.afterTradeNotes}</p>
+              )}
+            </div>
           </div>
 
           <div>
