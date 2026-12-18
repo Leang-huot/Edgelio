@@ -52,7 +52,7 @@ export function createTradesRouter() {
 
   router.post('/', wrap(async (req, res) => {
     const input = parseOrThrow(createTradeSchema, req.body);
-    const created = await trades.createTrade(currentUserId(req), input);
+    const created = await trades.createTrade(currentUserId(req), input, req.user?.timezone);
     res.status(201).json({ data: created, message: 'Trade created' });
   }));
 
@@ -63,7 +63,7 @@ export function createTradesRouter() {
 
   router.patch('/:tradeId', requireTradeOwnership, wrap(async (req, res) => {
     const input = parseOrThrow(updateTradeSchema, req.body);
-    const updated = await trades.updateTrade(currentUserId(req), req.trade!, input);
+    const updated = await trades.updateTrade(currentUserId(req), req.trade!, input, req.user?.timezone);
     res.status(200).json({ data: updated, message: 'Trade updated' });
   }));
 

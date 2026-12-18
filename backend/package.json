@@ -15,7 +15,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:rollback": "tsx scripts/db-rollback.ts",
     "db:test:migrate": "tsx scripts/with-test-db.ts prisma migrate deploy",
-    "test": "tsx scripts/with-test-db.ts prisma migrate deploy && tsx --test tests/database.test.ts tests/auth.test.ts tests/accounts.test.ts tests/trades.test.ts tests/analytics.test.ts tests/images.test.ts"
+    "test": "tsx scripts/with-test-db.ts prisma migrate deploy && tsx --test tests/database.test.ts tests/auth.test.ts tests/accounts.test.ts tests/trades.test.ts tests/daily-journals.test.ts tests/analytics.test.ts tests/images.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

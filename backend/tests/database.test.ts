@@ -84,7 +84,7 @@ describe('schema', () => {
   it('has the expected indexes', async () => {
     const rows = await prisma.$queryRaw<{ indexname: string }[]>`SELECT indexname FROM pg_indexes WHERE schemaname='public'`;
     const names = rows.map((r) => r.indexname);
-    for (const n of ['users_email_key', 'trades_user_id_entry_time_idx', 'trades_user_id_outcome_idx', 'trades_user_id_instrument_entry_time_idx', 'trades_account_id_entry_time_idx', 'trade_images_trade_id_idx', 'trading_accounts_user_id_name_key']) {
+    for (const n of ['users_email_key', 'trades_user_id_entry_time_idx', 'trades_user_id_outcome_idx', 'trades_user_id_instrument_entry_time_idx', 'trades_account_id_entry_time_idx', 'trade_images_trade_id_idx', 'trading_accounts_user_id_name_key', 'daily_journals_user_id_activity_date_key', 'daily_journals_user_id_activity_date_idx']) {
       assert.ok(names.includes(n), `missing index ${n}`);
     }
   });
@@ -184,14 +184,23 @@ describe('foreign keys', () => {
     await prisma.trade.delete({ where: { id: t.id } });
     assert.equal(await prisma.tradeImage.count({ where: { tradeId: t.id } }), 0);
   });
-  it('cascades: deleting a user removes accounts, trades and images', async () => {
+  it('cascades: deleting a user removes accounts, trades, images, and daily journals', async () => {
     const { user, account } = await makeUserWithAccount('fk5');
     const t = await prisma.trade.create({ data: baseTrade(user.id, account.id) });
     await prisma.tradeImage.create({ data: { tradeId: t.id, storageKey: `k/${t.id}`, mimeType: 'image/png', fileSize: BigInt(10) } });
+    await prisma.dailyJournal.create({
+      data: {
+        userId: user.id,
+        activityDate: new Date('2026-12-09T00:00:00.000Z'),
+        activityType: 'NO_TRADE',
+        reason: 'NO_VALID_SETUP',
+      },
+    });
     await prisma.user.delete({ where: { id: user.id } });
     assert.equal(await prisma.tradingAccount.count({ where: { userId: user.id } }), 0);
     assert.equal(await prisma.trade.count({ where: { userId: user.id } }), 0);
     assert.equal(await prisma.tradeImage.count({ where: { tradeId: t.id } }), 0);
+    assert.equal(await prisma.dailyJournal.count({ where: { userId: user.id } }), 0);
   });
 });
 
@@ -239,6 +248,36 @@ describe('constraints reject invalid data', () => {
   it('images: non-positive file size', async () => {
     const t = await prisma.trade.create({ data: baseTrade(u.user.id, u.account.id) });
     await rejectsWith(prisma.tradeImage.create({ data: { tradeId: t.id, storageKey: 'k', mimeType: 'image/png', fileSize: BigInt(0) } }), /trade_images_file_size_positive_chk/);
+  });
+  it('daily_journals: duplicate (user_id, activity_date) and invalid reason/type constraints', async () => {
+    const date = new Date('2026-12-06T00:00:00.000Z');
+    await prisma.dailyJournal.create({
+      data: { userId: u.user.id, activityDate: date, activityType: 'NO_TRADE', reason: 'MARKET_CLOSED' },
+    });
+    await rejectsWith(
+      prisma.dailyJournal.create({
+        data: { userId: u.user.id, activityDate: date, activityType: 'NO_TRADE', reason: 'OTHER' },
+      }),
+      /Unique constraint|daily_journals_user_id_activity_date_key/i,
+    );
+    await rejectsWith(
+      prisma.$executeRawUnsafe(
+        `INSERT INTO "daily_journals" ("user_id", "activity_date", "activity_type", "reason") VALUES ('${u.user.id}'::uuid, '2026-12-07', 'NO_TRADE', 'BAD_REASON')`,
+      ),
+      /daily_journals_reason_chk/,
+    );
+    await rejectsWith(
+      prisma.$executeRawUnsafe(
+        `INSERT INTO "daily_journals" ("user_id", "activity_date", "activity_type", "reason") VALUES ('${u.user.id}'::uuid, '2026-12-07', 'NO_TRADE', NULL)`,
+      ),
+      /daily_journals_type_reason_consistency_chk/,
+    );
+    await rejectsWith(
+      prisma.$executeRawUnsafe(
+        `INSERT INTO "daily_journals" ("user_id", "activity_date", "activity_type", "reason") VALUES ('${u.user.id}'::uuid, '2026-12-07', 'TRADE', 'OTHER')`,
+      ),
+      /daily_journals_type_reason_consistency_chk/,
+    );
   });
 });
 

@@ -18,6 +18,7 @@ Running record of what has been done, decisions made, and what is next. Newest p
 | 5 | Images, analytics, dashboard, calendar | Done |
 | 6 | Multi-account management | Done |
 | 7 | 3-stage trade comment sections (Before, During, After) | Done |
+| 8 | No Trade Day & Global Trading Consistency Streak | Done |
 
 ---
 
@@ -143,6 +144,16 @@ Running record of what has been done, decisions made, and what is next. Newest p
 - **Backend (`backend/src/modules/trades/`):** Added `beforeTradeNotes`, `duringTradeNotes`, and `afterTradeNotes` validation (max 10,000 chars each, nullable) and serialization across `POST /trades`, `GET /trades`, `GET /trades/:tradeId`, and `PATCH /trades/:tradeId`. Updated `seed.ts` with multi-stage trade comments.
 - **Frontend (`TradeFormModal.tsx`, `TradeDetailDrawer.tsx`, `CalendarPage.tsx`):** Replaced the single notes box with three dedicated sections — **1. Before Trade**, **2. During Trade**, and **3. After Trade** — in both the trade log/edit modal and the trade detail drawer (including editing directly from the calendar drawer).
 - **Docs & Tests:** Updated `docs/database-erd.md`, `docs/api-documentation.md`, `backend/tests/database.test.ts`, and `backend/tests/trades.test.ts`.
+
+---
+
+## Phase 8 — No Trade Day & Global Consistency Streak (2026-12-17)
+
+**Delivered**
+- **Database:** Created `daily_journals` table (`20261217100000_add_daily_journals` + rollback `.down.sql`) with `UNIQUE (user_id, activity_date)`, `ON DELETE CASCADE` to `users`, and `CHECK` constraints for `activity_type` (`NO_TRADE`, `TRADE`), the 5 allowlisted reasons, and `activity_type`/`reason` consistency.
+- **Backend (`backend/src/modules/daily-journals/` & `backend/src/utils/timezone.ts`):** Added `POST /api/v1/daily-journals/no-trade`, `GET /api/v1/daily-journals`, `PATCH /api/v1/daily-journals/:journalId`, `DELETE /api/v1/daily-journals/:journalId`, and `GET /api/v1/daily-journals/streak`, plus automatic `NO_TRADE` -> `TRADE` reconciliation in `trades.service.ts` when a trade is logged after a No Trade Day.
+- **Frontend (`frontend/src/features/daily-journal/`):** Built `NoTradeDayModal` and `ConsistencyStreakCard` (with 14-day heatmap & 30-day streak history) and wired No Trade Day actions, confirmations, and calendar cell badges into `TradesPage`, `DashboardPage`, and `CalendarPage`.
+- **Tests:** Added `backend/tests/daily-journals.test.ts` and `daily_journals` constraint checks in `backend/tests/database.test.ts` covering duplicate submissions, IANA timezone boundaries, trade-day conflicts in both directions, and global multi-account streak calculations.
 
 ---
 

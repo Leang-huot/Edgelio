@@ -20,6 +20,7 @@ erDiagram
     USERS ||--o{ TRADING_ACCOUNTS : owns
     USERS ||--o{ SESSIONS : holds
     USERS ||--o{ TRADES : owns
+    USERS ||--o{ DAILY_JOURNALS : logs
     TRADING_ACCOUNTS ||--o{ TRADES : contains
     TRADES ||--o{ TRADE_IMAGES : has
 
@@ -87,6 +88,17 @@ erDiagram
         varchar mime_type
         bigint file_size
         timestamptz created_at
+    }
+
+    DAILY_JOURNALS {
+        uuid id PK
+        uuid user_id FK
+        date activity_date
+        varchar activity_type
+        varchar reason
+        text reflection
+        timestamptz created_at
+        timestamptz updated_at
     }
 ```
 
@@ -186,6 +198,21 @@ Stores metadata for images attached to a trade. The actual file is stored in obj
 | mime_type | VARCHAR(100) | Required; allowlisted image MIME type |
 | file_size | BIGINT | Required; enforce upload limit |
 | created_at | TIMESTAMPTZ | Required |
+
+### 3.4 `daily_journals` *(added in Phase 8)*
+
+Stores daily user-level consistency entries (No Trade Days and reconciled daily reflections), global per user across all trading accounts.
+
+| Column | Type | Constraints / Notes |
+|---|---|---|
+| id | UUID | Primary key |
+| user_id | UUID | Foreign key to `users.id`, `ON DELETE CASCADE` |
+| activity_date | DATE | Required; calendar date in user's configured IANA timezone (`UNIQUE (user_id, activity_date)`) |
+| activity_type | VARCHAR(16) | `NO_TRADE` or `TRADE` (`CHECK` constraint) |
+| reason | VARCHAR(32) | Required when `NO_TRADE`, `NULL` when `TRADE`; one of `NO_VALID_SETUP`, `POOR_MARKET_CONDITIONS`, `RISK_LIMIT_REACHED`, `MARKET_CLOSED`, `OTHER` |
+| reflection | TEXT | Optional daily reflection |
+| created_at | TIMESTAMPTZ | Required |
+| updated_at | TIMESTAMPTZ | Required |
 
 ## 4. Relationships and Cardinality
 

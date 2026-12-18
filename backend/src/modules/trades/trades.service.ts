@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { AppError, notFound } from '../../utils/app-error.js';
+import { reconcileTradeWithDailyJournal } from '../daily-journals/daily-journals.service.js';
 import * as storage from '../images/storage.js';
 import * as repo from './trades.repository.js';
 import type { CreateTradeInput, ListTradesQuery, TradeOutcome, UpdateTradeInput } from './trades.schemas.js';
@@ -155,7 +156,11 @@ export async function getTrade(userId: string, tradeId: string): Promise<Seriali
   return serializeTrade(trade);
 }
 
-export async function createTrade(userId: string, input: CreateTradeInput): Promise<SerializedTrade> {
+export async function createTrade(
+  userId: string,
+  input: CreateTradeInput,
+  userTimezone?: string,
+): Promise<SerializedTrade> {
   assertTradeBusinessRules({
     outcome: input.outcome,
     entryTime: input.entryTime,
@@ -192,6 +197,8 @@ export async function createTrade(userId: string, input: CreateTradeInput): Prom
     afterTradeNotes: input.afterTradeNotes ?? null,
   });
 
+  await reconcileTradeWithDailyJournal(userId, created.entryTime, userTimezone);
+
   return serializeTrade(created);
 }
 
@@ -199,6 +206,7 @@ export async function updateTrade(
   userId: string,
   existing: repo.TradeWithDetail,
   input: UpdateTradeInput,
+  userTimezone?: string,
 ): Promise<SerializedTrade> {
   if (input.accountId !== undefined && input.accountId !== existing.accountId) {
     const account = await repo.findAccountForUser(userId, input.accountId);
@@ -240,6 +248,9 @@ export async function updateTrade(
   });
 
   if (!updated) throw notFound('Trade');
+  if (input.entryTime !== undefined) {
+    await reconcileTradeWithDailyJournal(userId, updated.entryTime, userTimezone);
+  }
   return serializeTradeWithUrls(updated);
 }
 

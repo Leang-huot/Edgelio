@@ -24,9 +24,10 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  accounts TradingAccount[]
-  trades   Trade[]
-  sessions Session[]
+  accounts      TradingAccount[]
+  trades        Trade[]
+  sessions      Session[]
+  dailyJournals DailyJournal[]
 
   @@map("users")
 }
@@ -116,4 +117,21 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+model DailyJournal {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  activityDate DateTime @map("activity_date") @db.Date
+  activityType String   @map("activity_type") @db.VarChar(16)
+  reason       String?  @db.VarChar(32)
+  reflection   String?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, activityDate])
+  @@index([userId, activityDate(sort: Desc)])
+  @@map("daily_journals")
 }

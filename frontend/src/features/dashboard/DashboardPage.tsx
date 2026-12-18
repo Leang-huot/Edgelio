@@ -19,6 +19,16 @@ import {
   type AnalyticsPeriod,
   type PerformancePoint,
 } from '@/features/analytics/analytics.service';
+import { useAuth } from '@/features/auth/AuthContext';
+import { ConsistencyStreakCard } from '@/features/daily-journal/ConsistencyStreakCard';
+import { getConsistencyStreak } from '@/features/daily-journal/daily-journal.service';
+import {
+  getNoTradeReasonLabel,
+  toTimezoneDateKey,
+  type DailyJournalEntry,
+  type StreakSummary,
+} from '@/features/daily-journal/daily-journal.types';
+import { NoTradeDayModal } from '@/features/daily-journal/NoTradeDayModal';
 import { listTrades } from '@/features/trades/trades.service';
 import type { Trade } from '@/features/trades/trades.types';
 import { ApiError } from '@/lib/api-client';
@@ -51,14 +61,21 @@ function fmtShortDate(iso: string, period: AnalyticsPeriod): string {
 }
 
 export function DashboardPage({ onOpenTrades, onOpenCalendar }: DashboardPageProps) {
+  const { user } = useAuth();
   const { activeAccountId, activeAccount, loading: accountsLoading } = useAccounts();
   const [preset, setPreset] = useState<RangePreset>('all');
   const [period, setPeriod] = useState<AnalyticsPeriod>('day');
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [series, setSeries] = useState<PerformancePoint[]>([]);
   const [recentTrades, setRecentTrades] = useState<Trade[]>([]);
+  const [streak, setStreak] = useState<StreakSummary | null>(null);
+  const [noTradeModalDate, setNoTradeModalDate] = useState<string | null>(null);
+  const [confirmationMsg, setConfirmationMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const userTimezone = streak?.timezone ?? user?.timezone ?? 'UTC';
+  const todayKey = streak?.today ?? toTimezoneDateKey(new Date(), userTimezone);
 
   useEffect(() => {
     if (accountsLoading || !activeAccountId) return;
@@ -71,12 +88,14 @@ export function DashboardPage({ onOpenTrades, onOpenCalendar }: DashboardPagePro
       getOverview({ ...bounds, accountId: activeAccountId }),
       getPerformance({ period, ...bounds, accountId: activeAccountId }),
       listTrades({ limit: 5, sort: 'entryTime:desc', ...bounds, accountId: activeAccountId }),
+      getConsistencyStreak(30),
     ])
-      .then(([ov, perf, recent]) => {
+      .then(([ov, perf, recent, st]) => {
         if (!active) return;
         setOverview(ov);
         setSeries(perf.data);
         setRecentTrades(recent.data);
+        setStreak(st);
       })
       .catch((err) => {
         if (!active) return;
@@ -161,6 +180,35 @@ export function DashboardPage({ onOpenTrades, onOpenCalendar }: DashboardPagePro
           {error}
         </div>
       )}
+
+      {confirmationMsg && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-win/40 bg-win-container/30 px-4 py-3 text-sm text-on-win-container"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="material-symbols-outlined text-[20px] text-win" aria-hidden="true">
+              check_circle
+            </span>
+            <span>{confirmationMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setConfirmationMsg(null)}
+            aria-label="Dismiss confirmation"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-dark-on-surface-variant hover:text-dark-on-surface"
+          >
+            <span className="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+      )}
+
+      {/* Global Consistency Streak Card + Streak History */}
+      <ConsistencyStreakCard
+        streak={streak}
+        loading={loading && !streak}
+        onLogNoTradeDay={(date) => setNoTradeModalDate(date ?? todayKey)}
+      />
 
       {/* Hero KPI Strip (4 Equal-Height Cards matching UI.zip) */}
       <section aria-label="Key trading metrics" className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -425,6 +473,21 @@ export function DashboardPage({ onOpenTrades, onOpenCalendar }: DashboardPagePro
           </ul>
         )}
       </section>
+      {noTradeModalDate && (
+        <NoTradeDayModal
+          initialDate={noTradeModalDate}
+          maxDate={todayKey}
+          timezone={userTimezone}
+          onClose={() => setNoTradeModalDate(null)}
+          onSaved={async (saved: DailyJournalEntry) => {
+            const updated = await getConsistencyStreak(30);
+            setStreak(updated);
+            setConfirmationMsg(
+              `No Trade Day confirmed for ${saved.activityDate} (${getNoTradeReasonLabel(saved.reason)}) — Global streak: ${updated.currentStreak} ${updated.currentStreak === 1 ? 'day' : 'days'}.`,
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

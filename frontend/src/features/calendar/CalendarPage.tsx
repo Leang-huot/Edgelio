@@ -1,6 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAccounts } from '@/features/accounts/AccountContext';
 import { getPerformance, type PerformancePoint } from '@/features/analytics/analytics.service';
+import { useAuth } from '@/features/auth/AuthContext';
+import {
+  deleteDailyJournal,
+  getConsistencyStreak,
+  listDailyJournals,
+} from '@/features/daily-journal/daily-journal.service';
+import {
+  getNoTradeReasonLabel,
+  getNoTradeReasonShortLabel,
+  toTimezoneDateKey,
+  type DailyJournalEntry,
+  type StreakSummary,
+} from '@/features/daily-journal/daily-journal.types';
+import { NoTradeDayModal } from '@/features/daily-journal/NoTradeDayModal';
 import { uploadTradeImage } from '@/features/trades/images.service';
 import { TradeDetailDrawer } from '@/features/trades/TradeDetailDrawer';
 import { TradeFormModal } from '@/features/trades/TradeFormModal';
@@ -82,17 +96,21 @@ interface CalendarWeekRow {
 }
 
 export function CalendarPage() {
+  const { user } = useAuth();
   const { activeAccountId, loading: accountsLoading } = useAccounts();
   const now = new Date();
-  const todayKey = utcDateKey(new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())));
+  const userTimezone = user?.timezone ?? 'UTC';
+  const todayKey = toTimezoneDateKey(now, userTimezone);
 
   const [tab, setTab] = useState<CalendarTab>('daily');
-  const [year, setYear] = useState(now.getFullYear());
-  const [monthIdx, setMonthIdx] = useState(now.getMonth()); // 0..11
+  const [year, setYear] = useState(() => Number(todayKey.slice(0, 4)));
+  const [monthIdx, setMonthIdx] = useState(() => Number(todayKey.slice(5, 7)) - 1); // 0..11
 
   const [dailyBuckets, setDailyBuckets] = useState<PerformancePoint[]>([]);
   const [monthlyBuckets, setMonthlyBuckets] = useState<PerformancePoint[]>([]);
   const [monthTrades, setMonthTrades] = useState<Trade[]>([]);
+  const [journalEntries, setJournalEntries] = useState<DailyJournalEntry[]>([]);
+  const [streak, setStreak] = useState<StreakSummary | null>(null);
   const [currency, setCurrency] = useState('USD');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +118,11 @@ export function CalendarPage() {
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
+  const [noTradeModalState, setNoTradeModalState] = useState<{
+    date: string;
+    entry?: DailyJournalEntry | null;
+  } | null>(null);
+  const [confirmationMsg, setConfirmationMsg] = useState<string | null>(null);
 
   // Compute the full 6-week (42-day) grid bounds (Monday-start) so leading/trailing days also have accurate weekly totals.
   const gridBounds = useMemo(() => {
@@ -122,13 +145,13 @@ export function CalendarPage() {
     setError(null);
     try {
       if (tab === 'daily') {
-        const monthFrom = new Date(Date.UTC(year, monthIdx, 1)).toISOString();
-        const monthTo = new Date(Date.UTC(year, monthIdx + 1, 1)).toISOString();
-        const [perf, tradesRes] = await Promise.all([
+        const monthFrom = new Date(Date.UTC(year, monthIdx, 1) - 14 * 3600_000).toISOString();
+        const monthTo = new Date(Date.UTC(year, monthIdx + 1, 1) + 14 * 3600_000).toISOString();
+        const [perf, tradesRes, journalsRes, streakRes] = await Promise.all([
           getPerformance({
             period: 'day',
-            from: gridBounds.gridStart.toISOString(),
-            to: gridBounds.gridEnd.toISOString(),
+            from: new Date(gridBounds.gridStart.getTime() - 14 * 3600_000).toISOString(),
+            to: new Date(gridBounds.gridEnd.getTime() + 14 * 3600_000).toISOString(),
             accountId: activeAccountId,
           }),
           tradesService.listTrades({
@@ -138,21 +161,35 @@ export function CalendarPage() {
             limit: 100,
             sort: 'entryTime:desc',
           }),
+          listDailyJournals({
+            from: utcDateKey(gridBounds.gridStart),
+            to: utcDateKey(gridBounds.gridEnd),
+          }),
+          getConsistencyStreak(30),
         ]);
         setDailyBuckets(perf.data);
         setCurrency(perf.meta.currency);
-        setMonthTrades(tradesRes.data);
+        const monthPrefix = `${year}-${pad2(monthIdx + 1)}-`;
+        setMonthTrades(
+          tradesRes.data.filter((t) => toTimezoneDateKey(t.entryTime, perf.meta.timezone).startsWith(monthPrefix)),
+        );
+        setJournalEntries(journalsRes);
+        setStreak(streakRes);
       } else {
-        const from = new Date(Date.UTC(year, 0, 1)).toISOString();
-        const to = new Date(Date.UTC(year + 1, 0, 1)).toISOString();
-        const perf = await getPerformance({
-          period: 'month',
-          from,
-          to,
-          accountId: activeAccountId,
-        });
+        const from = new Date(Date.UTC(year, 0, 1) - 14 * 3600_000).toISOString();
+        const to = new Date(Date.UTC(year + 1, 0, 1) + 14 * 3600_000).toISOString();
+        const [perf, streakRes] = await Promise.all([
+          getPerformance({
+            period: 'month',
+            from,
+            to,
+            accountId: activeAccountId,
+          }),
+          getConsistencyStreak(30),
+        ]);
         setMonthlyBuckets(perf.data);
         setCurrency(perf.meta.currency);
+        setStreak(streakRes);
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load calendar data');
@@ -172,6 +209,14 @@ export function CalendarPage() {
     }
     return map;
   }, [dailyBuckets]);
+
+  const journalMap = useMemo(() => {
+    const map = new Map<string, DailyJournalEntry>();
+    for (const j of journalEntries) {
+      map.set(j.activityDate, j);
+    }
+    return map;
+  }, [journalEntries]);
 
   const monthlyMap = useMemo(() => {
     const map = new Map<number, PerformancePoint>();
@@ -251,8 +296,10 @@ export function CalendarPage() {
 
   const visibleTrades = useMemo(() => {
     if (!selectedDay) return monthTrades;
-    return monthTrades.filter((t) => t.entryTime.slice(0, 10) === selectedDay);
-  }, [monthTrades, selectedDay]);
+    return monthTrades.filter((t) => toTimezoneDateKey(t.entryTime, userTimezone) === selectedDay);
+  }, [monthTrades, selectedDay, userTimezone]);
+
+  const selectedDayJournal = selectedDay ? (journalMap.get(selectedDay) ?? null) : null;
 
   function stepMonth(delta: number) {
     const next = new Date(Date.UTC(year, monthIdx + delta, 1));
@@ -262,10 +309,21 @@ export function CalendarPage() {
   }
 
   function jumpToday() {
-    const t = new Date();
-    setYear(t.getFullYear());
-    setMonthIdx(t.getMonth());
+    setYear(Number(todayKey.slice(0, 4)));
+    setMonthIdx(Number(todayKey.slice(5, 7)) - 1);
     setSelectedDay(null);
+  }
+
+  async function handleDeleteJournalEntry(entry: DailyJournalEntry) {
+    const ok = window.confirm(`Remove No Trade Day record for ${entry.activityDate}?`);
+    if (!ok) return;
+    try {
+      await deleteDailyJournal(entry.id);
+      setConfirmationMsg(null);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to remove daily journal entry');
+    }
   }
 
   async function handleSaveTrade(
@@ -298,50 +356,99 @@ export function CalendarPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Top Bar: Title + Daily/Monthly View Toggle */}
+      {/* Top Bar: Title + Streak Pill + No Trade Day Action + Daily/Monthly View Toggle */}
       <section className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-headline text-2xl font-semibold tracking-tight text-dark-on-surface">
-            Trading Calendar
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-headline text-2xl font-semibold tracking-tight text-dark-on-surface">
+              Trading Calendar
+            </h1>
+            {streak && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-dark-tertiary/40 bg-dark-tertiary-container/40 px-2.5 py-0.5 text-xs font-semibold text-dark-on-tertiary-container">
+                <span className="material-symbols-outlined text-[15px] text-dark-tertiary" aria-hidden="true">
+                  local_fire_department
+                </span>
+                {streak.currentStreak}d Streak
+              </span>
+            )}
+          </div>
           <p className="mt-0.5 text-xs text-dark-on-surface-variant">
-            Click any day to filter the trades table below. Weekly totals appear in the Saturday column.
+            Click any day to inspect trades or No Trade Day reflections. Weekly totals appear in the Saturday column.
           </p>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Calendar granularity"
-          className="inline-flex rounded-full border border-dark-outline-variant/60 bg-dark-surface-container-low p-1 text-xs font-medium"
-        >
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            role="tab"
-            aria-selected={tab === 'daily'}
-            onClick={() => setTab('daily')}
-            className={`rounded-full px-4 py-1.5 transition-colors ${
-              tab === 'daily'
-                ? 'bg-dark-surface-container-lowest text-dark-on-surface shadow-sm'
-                : 'text-dark-on-surface-variant hover:text-dark-on-surface'
-            }`}
+            onClick={() =>
+              setNoTradeModalState({
+                date: selectedDay && selectedDay <= todayKey ? selectedDay : todayKey,
+              })
+            }
+            className="inline-flex items-center gap-1.5 rounded-full border border-dark-tertiary/50 bg-dark-tertiary-container/30 px-3.5 py-1.5 text-xs font-semibold text-dark-on-tertiary-container transition-colors hover:bg-dark-tertiary-container/60"
           >
-            Daily Calendar
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+              shield
+            </span>
+            No Trade Day
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'monthly'}
-            onClick={() => setTab('monthly')}
-            className={`rounded-full px-4 py-1.5 transition-colors ${
-              tab === 'monthly'
-                ? 'bg-dark-surface-container-lowest text-dark-on-surface shadow-sm'
-                : 'text-dark-on-surface-variant hover:text-dark-on-surface'
-            }`}
+
+          <div
+            role="tablist"
+            aria-label="Calendar granularity"
+            className="inline-flex rounded-full border border-dark-outline-variant/60 bg-dark-surface-container-low p-1 text-xs font-medium"
           >
-            Monthly Summary
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'daily'}
+              onClick={() => setTab('daily')}
+              className={`rounded-full px-4 py-1.5 transition-colors ${
+                tab === 'daily'
+                  ? 'bg-dark-surface-container-lowest text-dark-on-surface shadow-sm'
+                  : 'text-dark-on-surface-variant hover:text-dark-on-surface'
+              }`}
+            >
+              Daily Calendar
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'monthly'}
+              onClick={() => setTab('monthly')}
+              className={`rounded-full px-4 py-1.5 transition-colors ${
+                tab === 'monthly'
+                  ? 'bg-dark-surface-container-lowest text-dark-on-surface shadow-sm'
+                  : 'text-dark-on-surface-variant hover:text-dark-on-surface'
+              }`}
+            >
+              Monthly Summary
+            </button>
+          </div>
         </div>
       </section>
+
+      {confirmationMsg && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-win/40 bg-win-container/30 px-4 py-3 text-sm text-on-win-container"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="material-symbols-outlined text-[20px] text-win" aria-hidden="true">
+              check_circle
+            </span>
+            <span>{confirmationMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setConfirmationMsg(null)}
+            aria-label="Dismiss confirmation"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-dark-on-surface-variant hover:text-dark-on-surface"
+          >
+            <span className="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="rounded-xl border border-loss/40 bg-loss-container/40 px-4 py-3 text-sm text-on-loss-container">
@@ -421,18 +528,24 @@ export function CalendarPage() {
                   >
                     {week.days.map((cell) => {
                       const bucket = cell.inCurrentMonth ? dailyMap.get(cell.key) : undefined;
+                      const journal = cell.inCurrentMonth ? journalMap.get(cell.key) : undefined;
+                      const isNoTradeCell = journal?.activityType === 'NO_TRADE';
                       const dayPnl = bucket ? Number(bucket.netPnl) : null;
                       const isSelected = selectedDay === cell.key;
 
-                      // Background tint for active trading days (or dimmed overflow cells)
+                      // Background tint for active trading days, completed No Trade Days, or dimmed overflow cells
                       let cellBg = cell.inCurrentMonth
                         ? 'bg-dark-background/70 hover:bg-dark-surface-container-low/80'
                         : 'bg-dark-background/40';
 
-                      if (cell.inCurrentMonth && !cell.isSaturday && bucket) {
-                        if (dayPnl! > 0) cellBg = 'bg-win-container/30 hover:bg-win-container/40';
-                        else if (dayPnl! < 0) cellBg = 'bg-loss-container/30 hover:bg-loss-container/40';
-                        else cellBg = 'bg-dark-surface-container/60 hover:bg-dark-surface-container';
+                      if (cell.inCurrentMonth && !cell.isSaturday) {
+                        if (bucket) {
+                          if (dayPnl! > 0) cellBg = 'bg-win-container/30 hover:bg-win-container/40';
+                          else if (dayPnl! < 0) cellBg = 'bg-loss-container/30 hover:bg-loss-container/40';
+                          else cellBg = 'bg-dark-surface-container/60 hover:bg-dark-surface-container';
+                        } else if (isNoTradeCell) {
+                          cellBg = 'bg-dark-tertiary-container/25 hover:bg-dark-tertiary-container/35';
+                        }
                       }
 
                       const highlightRing = isSelected
@@ -452,18 +565,30 @@ export function CalendarPage() {
                           }}
                           className={`flex min-h-[86px] flex-col items-center justify-between px-1.5 py-2 text-center transition-colors disabled:cursor-default ${cellBg} ${highlightRing}`}
                         >
-                          {/* Centered Day Number */}
-                          <span
-                            className={`font-mono text-xs tabular-nums ${
-                              cell.inCurrentMonth
-                                ? cell.isToday
-                                  ? 'font-semibold text-sky-300'
+                          {/* Centered Day Number (+ compact No Trade indicator on Saturday if logged) */}
+                          <div className="flex items-center gap-1">
+                            <span
+                              className={`font-mono text-xs tabular-nums ${
+                                cell.inCurrentMonth
+                                  ? cell.isToday
+                                    ? 'font-semibold text-sky-300'
                                   : 'text-dark-on-surface-variant'
-                                : 'text-dark-outline/40'
-                            }`}
-                          >
-                            {cell.day}
-                          </span>
+                                  : 'text-dark-outline/40'
+                              }`}
+                            >
+                              {cell.day}
+                            </span>
+                            {cell.isSaturday && isNoTradeCell && (
+                              <span
+                                title={`No Trade Day: ${getNoTradeReasonLabel(journal.reason)}`}
+                                className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-dark-tertiary-container text-dark-tertiary"
+                              >
+                                <span className="material-symbols-outlined text-[11px]" aria-hidden="true">
+                                  shield
+                                </span>
+                              </span>
+                            )}
+                          </div>
 
                           {/* Saturday Column: Weekly Summary (matching TopstepX reference) */}
                           {cell.isSaturday ? (
@@ -507,6 +632,18 @@ export function CalendarPage() {
                                 {bucket.totalTrades} {bucket.totalTrades === 1 ? 'trade' : 'trades'}
                               </span>
                             </div>
+                          ) : isNoTradeCell ? (
+                            <div className="flex flex-col items-center gap-0.5">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-dark-tertiary-container/80 px-2 py-0.5 text-[10px] font-semibold text-dark-on-tertiary-container">
+                                <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                                  shield
+                                </span>
+                                No Trade
+                              </span>
+                              <span className="max-w-full truncate text-[10px] text-dark-on-surface-variant">
+                                {getNoTradeReasonShortLabel(journal.reason)}
+                              </span>
+                            </div>
                           ) : (
                             <span className="h-4" aria-hidden="true" />
                           )}
@@ -542,6 +679,63 @@ export function CalendarPage() {
               )}
             </header>
 
+            {selectedDayJournal && (
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dark-outline-variant/40 bg-dark-surface-container-low/60 px-5 py-3.5">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedDayJournal.activityType === 'NO_TRADE' ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-dark-tertiary-container px-2.5 py-0.5 text-xs font-semibold text-dark-on-tertiary-container">
+                        <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                          shield
+                        </span>
+                        No Trade Day · {getNoTradeReasonLabel(selectedDayJournal.reason)}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-win-container/70 px-2.5 py-0.5 text-xs font-semibold text-on-win-container">
+                        <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                          check_circle
+                        </span>
+                        Daily Reflection (Trade Day)
+                      </span>
+                    )}
+                  </div>
+                  {selectedDayJournal.reflection ? (
+                    <p className="text-xs leading-relaxed whitespace-pre-wrap text-dark-on-surface">
+                      {selectedDayJournal.reflection}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-dark-outline">No reflection recorded for this day.</p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setNoTradeModalState({
+                        date: selectedDayJournal.activityDate,
+                        entry: selectedDayJournal,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded-full border border-dark-outline-variant px-2.5 py-1 text-xs font-medium text-dark-on-surface-variant transition-colors hover:text-dark-on-surface"
+                  >
+                    <span className="material-symbols-outlined text-[14px]">edit</span>
+                    Edit
+                  </button>
+                  {selectedDayJournal.activityType === 'NO_TRADE' && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteJournalEntry(selectedDayJournal)}
+                      className="inline-flex items-center gap-1 rounded-full border border-loss/40 px-2.5 py-1 text-xs font-medium text-loss transition-colors hover:bg-loss-container/40"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">delete</span>
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
@@ -561,7 +755,25 @@ export function CalendarPage() {
                   {visibleTrades.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="px-4 py-8 text-center text-dark-on-surface-variant">
-                        {selectedDay ? 'No trades logged on this date.' : 'No trades logged in this month.'}
+                        <p>
+                          {selectedDay
+                            ? selectedDayJournal?.activityType === 'NO_TRADE'
+                              ? `Confirmed No Trade Day (${getNoTradeReasonLabel(selectedDayJournal.reason)}).`
+                              : 'No trades logged on this date.'
+                            : 'No trades logged in this month.'}
+                        </p>
+                        {selectedDay && !selectedDayJournal && selectedDay <= todayKey && (
+                          <button
+                            type="button"
+                            onClick={() => setNoTradeModalState({ date: selectedDay })}
+                            className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-dark-tertiary/50 bg-dark-tertiary-container/30 px-3.5 py-1.5 text-xs font-semibold text-dark-on-tertiary-container transition-colors hover:bg-dark-tertiary-container/60"
+                          >
+                            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                              shield
+                            </span>
+                            Log No Trade Day for {selectedDay}
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ) : (
@@ -715,6 +927,22 @@ export function CalendarPage() {
             })}
           </div>
         </section>
+      )}
+
+      {noTradeModalState && (
+        <NoTradeDayModal
+          entry={noTradeModalState.entry}
+          initialDate={noTradeModalState.date}
+          maxDate={todayKey}
+          timezone={streak?.timezone ?? userTimezone}
+          onClose={() => setNoTradeModalState(null)}
+          onSaved={async (saved) => {
+            await loadData();
+            setConfirmationMsg(
+              `Saved daily journal for ${saved.activityDate}${saved.reason ? ` (${getNoTradeReasonLabel(saved.reason)})` : ''}.`,
+            );
+          }}
+        />
       )}
 
       {editingTrade && (

@@ -9,7 +9,7 @@ Status: **project foundation only**. Auth, trade CRUD, and analytics are not imp
 
 ```text
 edgelio/
-├── frontend/   React + TypeScript + Vite + Tailwind CSS (independent package)
+├── frontend/   React + TypeScript + Vite + Tailwind CSS (indep endent package)
 ├── backend/    Node + Express + TypeScript REST API + Prisma (independent package)
 ├── docs/       Proposal, architecture, ERD, API contract (source of truth)
 ├── .github/    CI / repository automation

@@ -171,6 +171,26 @@ export async function runSeed(prisma: PrismaClient): Promise<void> {
       { tradeId: sweep.id, storageKey: `users/${alex.id}/trades/${sweep.id}/setup.jpg`, originalFilename: 'btc-setup.jpg', mimeType: 'image/jpeg', fileSize: BigInt(312044) },
     ],
   });
+
+  // Sample No Trade Day entries on non-trade dates for Alex.
+  await prisma.dailyJournal.createMany({
+    data: [
+      {
+        userId: alex.id,
+        activityDate: new Date('2026-12-05T00:00:00.000Z'),
+        activityType: 'NO_TRADE',
+        reason: 'MARKET_CLOSED',
+        reflection: 'Weekend review completed — marked key liquidity levels for next week.',
+      },
+      {
+        userId: alex.id,
+        activityDate: new Date('2026-12-12T00:00:00.000Z'),
+        activityType: 'NO_TRADE',
+        reason: 'NO_VALID_SETUP',
+        reflection: 'Price stayed compressed inside mid-range all London session; preserved capital.',
+      },
+    ],
+  });
 }
 
 // CLI entry: `npm run db:seed`

@@ -298,6 +298,50 @@ Only the owner can delete the trade. Coordinate deletion of image objects in sto
 
 Success: `204 No Content`
 
+## 3b. Daily Journal & Consistency Streak Endpoints
+
+All daily journal endpoints require authentication and are scoped globally to the authenticated user (across all trading accounts), evaluated in `user.timezone`.
+
+### Log a No Trade Day
+
+`POST /daily-journals/no-trade`
+
+Request:
+
+```json
+{
+  "activityDate": "2026-12-17",
+  "reason": "NO_VALID_SETUP",
+  "reflection": "Price stayed choppy inside mid-range; preserved capital."
+}
+```
+
+- `activityDate` is optional (`YYYY-MM-DD`, defaults to today in `user.timezone`; future dates return `422 FUTURE_ACTIVITY_DATE`).
+- `reason` is required: `NO_VALID_SETUP`, `POOR_MARKET_CONDITIONS`, `RISK_LIMIT_REACHED`, `MARKET_CLOSED`, or `OTHER`.
+- `reflection` is optional (`max 5000` chars).
+- Duplicate submissions for `(userId, activityDate)` return `409 DAILY_JOURNAL_EXISTS`.
+- Dates that already have recorded trades across any user account return `409 TRADE_ALREADY_RECORDED`.
+- If a trade is recorded *after* submitting a No Trade Day for the same date, the record is automatically promoted to `activityType: "TRADE"` (`reason: null`) while preserving `reflection`, without creating duplicate streak activity.
+
+Success: `201 Created`
+
+### List daily journals
+
+`GET /daily-journals?from=2026-12-01&to=2026-12-31`
+
+Returns the user's daily journal entries ordered by `activityDate DESC` within the optional inclusive `from`/`to` (`YYYY-MM-DD`) bounds.
+
+### Update or delete daily journal entry
+
+- `PATCH /daily-journals/:journalId` — updates `reason` (for `NO_TRADE` entries) and/or `reflection`.
+- `DELETE /daily-journals/:journalId` — deletes the entry (`204 No Content`).
+
+### Global consistency streak
+
+`GET /daily-journals/streak?historyDays=30`
+
+Computes the user's global Trading Consistency Streak across all trading accounts + No Trade Days (multiple trades and/or a journal entry on one date count as 1 day; win/loss outcomes do not break streaks). Returns `currentStreak`, `longestStreak`, `totalQualifyingDays`, `totalTradeDays`, `totalNoTradeDays`, `today`, `timezone`, `todayStatus` (`TRADE`, `NO_TRADE`, or `NONE`), and a per-day `history` array.
+
 ## 4. Image Upload Endpoints
 
 The implementation should use a controlled upload flow. One option is a signed upload URL.

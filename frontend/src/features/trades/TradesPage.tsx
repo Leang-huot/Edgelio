@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAccounts } from '@/features/accounts/AccountContext';
 import { getOverview, type AnalyticsOverview } from '@/features/analytics/analytics.service';
+import { useAuth } from '@/features/auth/AuthContext';
+import { ConsistencyStreakCard } from '@/features/daily-journal/ConsistencyStreakCard';
+import { getConsistencyStreak } from '@/features/daily-journal/daily-journal.service';
+import {
+  getNoTradeReasonLabel,
+  toTimezoneDateKey,
+  type DailyJournalEntry,
+  type StreakSummary,
+} from '@/features/daily-journal/daily-journal.types';
+import { NoTradeDayModal } from '@/features/daily-journal/NoTradeDayModal';
 import { ApiError } from '@/lib/api-client';
 import { uploadTradeImage } from './images.service';
 import { TradeDetailDrawer } from './TradeDetailDrawer';
@@ -40,10 +50,12 @@ function fmtPnl(pnl: string | null, currency: string): string {
 }
 
 export function TradesPage() {
+  const { user } = useAuth();
   const { activeAccountId, activeAccount, loading: accountsLoading, refreshAccounts } = useAccounts();
   const [trades, setTrades] = useState<Trade[]>([]);
   const [meta, setMeta] = useState<TradeListMeta>({ page: 1, limit: PAGE_LIMIT, total: 0 });
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
+  const [streak, setStreak] = useState<StreakSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,6 +69,11 @@ export function TradesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
   const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
+  const [noTradeModalDate, setNoTradeModalDate] = useState<string | null>(null);
+  const [confirmationMsg, setConfirmationMsg] = useState<string | null>(null);
+
+  const userTimezone = streak?.timezone ?? user?.timezone ?? 'UTC';
+  const todayKey = streak?.today ?? toTimezoneDateKey(new Date(), userTimezone);
 
   // Reset pagination & open drawer when switching accounts.
   useEffect(() => {
@@ -69,7 +86,7 @@ export function TradesPage() {
     setLoading(true);
     setError(null);
     try {
-      const [res, ov] = await Promise.all([
+      const [res, ov, st] = await Promise.all([
         tradesService.listTrades({
           accountId: activeAccountId,
           instrument: instrument || undefined,
@@ -79,10 +96,12 @@ export function TradesPage() {
           limit: PAGE_LIMIT,
         }),
         getOverview({ accountId: activeAccountId }),
+        getConsistencyStreak(30),
       ]);
       setTrades(res.data);
       setMeta(res.meta);
       setOverview(ov);
+      setStreak(st);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load trades');
     } finally {
@@ -138,11 +157,19 @@ export function TradesPage() {
     }
   }
 
+  async function handleNoTradeDaySaved(saved: DailyJournalEntry) {
+    const updatedStreak = await getConsistencyStreak(30);
+    setStreak(updatedStreak);
+    setConfirmationMsg(
+      `No Trade Day confirmed for ${saved.activityDate} (${getNoTradeReasonLabel(saved.reason)}) — Global streak: ${updatedStreak.currentStreak} ${updatedStreak.currentStreak === 1 ? 'day' : 'days'}.`,
+    );
+  }
+
   const totalPages = Math.max(1, Math.ceil(meta.total / meta.limit));
 
   return (
     <div className="flex flex-col gap-8">
-      {/* Page Title & Primary Action */}
+      {/* Page Title & Primary Actions */}
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-headline text-3xl font-semibold tracking-tight text-dark-on-surface">
@@ -153,20 +180,62 @@ export function TradesPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setEditingTrade(null);
-            setFormOpen(true);
-          }}
-          className="inline-flex items-center gap-2 rounded-full bg-dark-primary px-5 py-2.5 text-sm font-semibold text-dark-on-primary shadow-sm transition-opacity hover:opacity-90"
-        >
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-            add
-          </span>
-          New Trade
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setNoTradeModalDate(todayKey)}
+            className="inline-flex items-center gap-2 rounded-full border border-dark-tertiary/50 bg-dark-tertiary-container/30 px-4 py-2.5 text-sm font-semibold text-dark-on-tertiary-container transition-colors hover:bg-dark-tertiary-container/60"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              shield
+            </span>
+            No Trade Day
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingTrade(null);
+              setFormOpen(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-full bg-dark-primary px-5 py-2.5 text-sm font-semibold text-dark-on-primary shadow-sm transition-opacity hover:opacity-90"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              add
+            </span>
+            New Trade
+          </button>
+        </div>
       </section>
+
+      {confirmationMsg && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-win/40 bg-win-container/30 px-4 py-3 text-sm text-on-win-container"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="material-symbols-outlined text-[20px] text-win" aria-hidden="true">
+              check_circle
+            </span>
+            <span>{confirmationMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setConfirmationMsg(null)}
+            aria-label="Dismiss confirmation"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-dark-on-surface-variant hover:text-dark-on-surface"
+          >
+            <span className="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+      )}
+
+      {/* Global Consistency Streak Card + Streak History */}
+      <ConsistencyStreakCard
+        streak={streak}
+        loading={loading && !streak}
+        onLogNoTradeDay={(date) => setNoTradeModalDate(date ?? todayKey)}
+      />
 
       {/* Hero KPI Strip (Live overall stats from /analytics/overview) */}
       <section aria-label="Overall summary metrics" className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -464,6 +533,16 @@ export function TradesPage() {
             setEditingTrade(null);
           }}
           onSave={handleSaveTrade}
+        />
+      )}
+
+      {noTradeModalDate && (
+        <NoTradeDayModal
+          initialDate={noTradeModalDate}
+          maxDate={todayKey}
+          timezone={userTimezone}
+          onClose={() => setNoTradeModalDate(null)}
+          onSaved={handleNoTradeDaySaved}
         />
       )}
 
